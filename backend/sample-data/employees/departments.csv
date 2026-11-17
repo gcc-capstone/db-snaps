@@ -1,0 +1,5 @@
+department_id,name,location,budget,head_employee_id
+ENG,Engineering,Pittsburgh,4200000,1001
+OPS,Operations,Cleveland,1800000,1006
+SAL,Sales,Remote,2500000,1008
+HR,Human Resources,Pittsburgh,650000,1011

@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { DatabaseActions } from '../App'
 import SchemaBrowser from '../components/SchemaBrowser'
 import SqlAssistant from '../components/SqlAssistant'
-import { customSqlType, sampleAnalysis } from '../data/mockData'
+import { runQuery, saveTrackedTables, toPoints } from '../data/apiClient'
+import { customSqlType, sampleAnalysis, type DataPoint } from '../data/mockData'
 import { findReferencedColumns, validateSql, type SqlValidation } from '../data/sqlTools'
 import { mergeTracked, sampleTables, type TrackedTables } from '../data/sampleTables'
 import NotFound from './NotFound'
@@ -24,22 +25,42 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
   const [title, setTitle] = useState('')
   const [query, setQuery] = useState('')
   // The query text that was tested, so editing the query invalidates the earlier result.
-  const [tested, setTested] = useState<{ query: string; result: SqlValidation } | null>(null)
+  // Backend databases also keep the points the query returned.
+  const [tested, setTested] = useState<{ query: string; result: SqlValidation; points?: DataPoint[] } | null>(null)
+  const [testing, setTesting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   // The editor stays folded away until the assistant suggests a query or the user asks for it.
   const [showEditor, setShowEditor] = useState(false)
   const editorRef = useRef<HTMLTextAreaElement>(null)
 
   if (!database) return <NotFound />
 
+  const tables = database.tables ?? sampleTables
   const trimmedQuery = query.trim()
   const testIsCurrent = tested !== null && tested.query === trimmedQuery
   const passed = testIsCurrent && tested.result.ok
   const onDemand = database.trackingMode === 'on-demand'
   // On-demand databases start tracking whatever the query uses that isn't tracked yet.
   const newColumns: TrackedTables =
-    onDemand && passed ? untracked(findReferencedColumns(trimmedQuery), database.trackedTables) : {}
+    onDemand && passed ? untracked(findReferencedColumns(trimmedQuery, tables), database.trackedTables) : {}
 
-  const handleTest = () => setTested({ query: trimmedQuery, result: validateSql(trimmedQuery) })
+  // Backend databases run the query against their snapshots; mock databases only get the fake checks.
+  const handleTest = async () => {
+    const backendId = database.backendId
+    if (!backendId) {
+      setTested({ query: trimmedQuery, result: validateSql(trimmedQuery) })
+      return
+    }
+    setTesting(true)
+    try {
+      const points = toPoints(await runQuery(backendId, trimmedQuery))
+      setTested({ query: trimmedQuery, result: { ok: true }, points })
+    } catch (caught) {
+      setTested({ query: trimmedQuery, result: { ok: false, error: (caught as Error).message } })
+    } finally {
+      setTesting(false)
+    }
+  }
 
   // Opens the editor if needed, then scrolls to it and focuses it once it is on screen.
   const openEditor = () => {
@@ -72,20 +93,29 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
     })
   }
 
-  const handleCreate = (event: FormEvent) => {
+  const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
     if (!passed) return
+    const samplePoints = database.snapshotCount > 0 ? sampleAnalysis(customSqlType, trimmedQuery).points : []
     const analysis = {
       ...sampleAnalysis(customSqlType, `${customSqlType.id}-${Date.now()}`),
-      // Seeded by the query text, so the same query always shows the same sample data.
-      // A database with no snapshots yet has nothing to show.
-      points: database.snapshotCount > 0 ? sampleAnalysis(customSqlType, trimmedQuery).points : [],
+      // Backend databases show what the query returned. Mock databases get sample data seeded by the query text,
+      // so the same query always shows the same data; a mock database with no snapshots yet has nothing to show.
+      points: database.backendId ? (tested?.points ?? []) : samplePoints,
       // Queries that work out a percentage (as the assistant writes them) show their values as percents.
       unit: /100\.0\s*\*/.test(trimmedQuery) ? ('%' as const) : customSqlType.unit,
       title: title.trim() || 'Custom Query',
       query: trimmedQuery,
     }
-    const trackedTables = onDemand ? mergeTracked(database.trackedTables, newColumns) : database.trackedTables
+    const trackedTables = onDemand ? mergeTracked(database.trackedTables, newColumns, tables) : database.trackedTables
+    if (onDemand && Object.keys(newColumns).length > 0) {
+      try {
+        await saveTrackedTables(database, { ...database, trackedTables })
+      } catch (caught) {
+        setError((caught as Error).message)
+        return
+      }
+    }
     onUpdate({ ...database, trackedTables, analyses: [...database.analyses, analysis] })
     navigate(`/databases/${database.id}/analyses/${analysis.id}`)
   }
@@ -134,8 +164,8 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
                   </label>
 
                   <div className="row">
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={handleTest} disabled={!trimmedQuery}>
-                      Test Query
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={handleTest} disabled={!trimmedQuery || testing}>
+                      {testing ? 'Testing…' : 'Test Query'}
                     </button>
                     <button
                       type="button"
@@ -150,7 +180,11 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
                     </button>
                   </div>
 
-                  {testIsCurrent && tested.result.ok && <p className="message message-success">Test succeeded.</p>}
+                  {testIsCurrent && tested.result.ok && (
+                    <p className="message message-success">
+                      Test succeeded.{tested.points && ` The query returned ${tested.points.length} rows.`}
+                    </p>
+                  )}
                   {testIsCurrent && !tested.result.ok && <p className="message message-error">Test failed. {tested.result.error}</p>}
                   {tested && !testIsCurrent && (
                     <p className="muted small">The query changed. Test it again to enable Create Analysis.</p>
@@ -158,7 +192,7 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
                 </div>
 
                 <SchemaBrowser
-                  tables={sampleTables}
+                  tables={tables}
                   trackedTables={database.trackedTables}
                   pendingColumns={newColumns}
                   onInsert={handleInsert}
@@ -186,6 +220,7 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
             <Link to={`/databases/${database.id}`} className="btn btn-secondary">Cancel</Link>
           </div>
           {showEditor && !passed && <p className="muted small">Test your query successfully to enable Create Analysis.</p>}
+          {error && <p className="message message-error">{error}</p>}
         </form>
       </div>
     </main>

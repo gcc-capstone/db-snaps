@@ -11,7 +11,7 @@ The frontend, backend, database, deployment environments, and other production c
 ## Repository Structure
 
 - `frontend/` — React frontend
-- `backend/` — application backend
+- `backend/` — Node + TypeScript API that takes snapshots of source tables into SQLite and runs read-only queries against them (see `backend/README.md`)
 - `docs/` — engineering and project documentation
 - `requirements/` — course/project requirements and progress-tracking documents
 

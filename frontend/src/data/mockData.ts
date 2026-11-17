@@ -1,6 +1,6 @@
 // Mock data for the dummy UI. Nothing here talks to a real database or API.
 
-import { allColumns, type TrackedTables } from './sampleTables'
+import { allColumns, sampleTables, type TablePreview, type TrackedTables } from './sampleTables'
 
 // all: every column of every table, including ones added to the database later.
 // on-demand: start empty; creating an analysis starts tracking the columns its query uses.
@@ -54,10 +54,16 @@ export type TrackedDatabase = {
   analyses: Analysis[]
   // Only set once a snapshot is taken by hand; otherwise history is generated (see snapshotData.ts).
   snapshots?: Snapshot[]
+  // Set for databases stored in the backend (added with a demo Google Drive connection string).
+  backendId?: string
+  // The database's real tables; databases without them use the sample tables.
+  tables?: TablePreview[]
 }
 
 // Details entered on the New Database page, before settings are chosen.
-export type DatabaseDraft = Pick<TrackedDatabase, 'name' | 'engine' | 'host' | 'username'>
+export type DatabaseDraft = Pick<TrackedDatabase, 'name' | 'engine' | 'host' | 'username' | 'tables'> & {
+  connectionString?: string
+}
 
 // Sent from the simple Step 2 page to the custom selection page, so timing chosen there carries over.
 export type NewDatabaseState = DatabaseDraft & Partial<Pick<TrackedDatabase, 'frequency' | 'retention'>>
@@ -65,13 +71,14 @@ export type NewDatabaseState = DatabaseDraft & Partial<Pick<TrackedDatabase, 'fr
 export type SnapshotSettings = Pick<TrackedDatabase, 'frequency' | 'retention' | 'trackingMode' | 'trackedTables'>
 
 // What the two simple tracking options start with.
-export function trackedTablesFor(mode: Exclude<TrackingMode, 'custom'>): TrackedTables {
-  return mode === 'all' ? allColumns() : {}
+export function trackedTablesFor(mode: Exclude<TrackingMode, 'custom'>, tables: TablePreview[] = sampleTables): TrackedTables {
+  return mode === 'all' ? allColumns(tables) : {}
 }
 
 export function createDatabase(draft: DatabaseDraft, settings: SnapshotSettings): TrackedDatabase {
+  const { connectionString: _, ...details } = draft
   const id = `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now()}`
-  return { ...draft, ...settings, id, snapshotCount: 0, lastSnapshotAt: null, analyses: [] }
+  return { ...details, ...settings, id, snapshotCount: 0, lastSnapshotAt: null, analyses: [] }
 }
 
 export type AnalysisType = {

@@ -1,0 +1,13 @@
+employee_id,first_name,last_name,email,department_id,job_title,employment_type,status,salary,hire_date,manager_id,remote
+1001,Grace,Hopper,ghopper@acme.example,ENG,VP of Engineering,Full-time,Active,210000,2015-03-02,,false
+1002,Alan,Turing,aturing@acme.example,ENG,Staff Engineer,Full-time,Active,175000,2017-06-12,1001,true
+1003,Ada,Lovelace,alovelace@acme.example,ENG,Software Engineer,Full-time,Active,128000,2021-09-20,1002,true
+1004,Linus,Park,lpark@acme.example,ENG,Software Engineer,Full-time,On Leave,121000,2022-01-10,1002,false
+1005,Margaret,Hamilton,mhamilton@acme.example,ENG,QA Engineer,Contract,Active,95000,2024-02-05,1002,true
+1006,Henry,Ford,hford@acme.example,OPS,Operations Director,Full-time,Active,165000,2016-11-14,,false
+1007,Rosa,Diaz,rdiaz@acme.example,OPS,Logistics Coordinator,Full-time,Active,68000,2023-04-17,1006,false
+1008,Mae,Jemison,mjemison@acme.example,SAL,Sales Director,Full-time,Active,158000,2018-08-27,,false
+1009,Carlos,Reyes,creyes@acme.example,SAL,Account Executive,Full-time,Active,82000,2022-10-03,1008,true
+1010,Priya,Natarajan,pnatarajan@acme.example,SAL,Account Executive,Part-time,Terminated,41000,2023-01-09,1008,true
+1011,Tom,Baker,tbaker@acme.example,HR,HR Manager,Full-time,Active,97000,2019-05-06,,false
+1012,Nina,Simone,nsimone@acme.example,HR,Recruiter,Full-time,Active,64000,2025-07-14,1011,true

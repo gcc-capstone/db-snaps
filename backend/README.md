@@ -1,0 +1,111 @@
+# Motus backend
+
+A Node + TypeScript HTTP API that reads raw tables from a data source, stores each snapshot in SQLite, and runs read-only SQL against the stored history.
+
+The only source type so far is a local folder of CSV files. Google Drive is planned and will plug in behind the same `DataSource` interface (`src/sources/types.ts`).
+
+## Requirements
+
+- Node 24 or later (uses the built-in `node:sqlite` module and runs TypeScript directly)
+
+## Commands
+
+Run these from `backend/`:
+
+```bash
+npm install
+npm start           # API on http://localhost:8080
+npm test            # node:test suite
+npm run typecheck   # tsc, no output files
+```
+
+## Configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `PORT` | `8080` | HTTP port |
+| `DATA_DIR` | `data` | Where Motus writes its SQLite files (git-ignored) |
+| `SOURCES_ROOT` | `sample-data` | Folder that local-folder sources must live directly inside |
+| `QUERY_ROW_LIMIT` | `10000` | Most rows a query returns |
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
+
+Relative paths are resolved from `backend/`.
+
+## Source folders
+
+A source is a folder inside `SOURCES_ROOT` with a `manifest.json` and one CSV per table. Two examples ship in `sample-data/`: `students/` (students, faculty, major_changes) and `employees/` (employees, departments).
+
+```json
+{
+  "tables": [
+    {
+      "name": "orders",
+      "file": "orders.csv",
+      "primaryKey": ["order_id"],
+      "columns": [
+        { "name": "order_id", "type": "integer" },
+        { "name": "status", "type": "text" }
+      ]
+    }
+  ]
+}
+```
+
+- Column types: `integer`, `real`, `numeric`, `text`, `boolean`, `date`, `datetime`.
+- `primaryKey` is one or more columns that identify a record; it is how records are matched between snapshots.
+- Each CSV needs a header row. Empty fields are stored as null. Extra CSV columns are ignored.
+- Table and column names must be letters, digits and underscores. Table names cannot start with `motus_` or `sqlite_`, and `snapshot_id`, `snapshot_number`, `snapshot_taken_at` and `snapshot_year` are reserved column names.
+
+## Demo connection strings
+
+Until Google Drive is supported, a connection string of the form `gdrive://motus-demo/<folder>` stands in for a Drive folder and maps to `SOURCES_ROOT/<folder>`:
+
+- `gdrive://motus-demo/students`
+- `gdrive://motus-demo/employees`
+
+## Storage
+
+- `DATA_DIR/motus.db` holds the list of tracked databases and their settings.
+- `DATA_DIR/databases/<databaseId>.db` holds one database's snapshots:
+  - `motus_snapshots` and `motus_snapshot_tables` hold snapshot metadata.
+  - `motus_history_<table>` holds a full copy of the tracked rows of every snapshot, keyed by snapshot and primary key.
+  - `<table>` is a view over the history with `snapshot_id`, `snapshot_number`, `snapshot_taken_at` and `snapshot_year` added. Queries use these views.
+
+A snapshot reads every tracked table from the source, then writes them in one transaction. If anything fails, the snapshot is recorded as `failed` with an error message and none of its rows are kept.
+
+Tracking `null` copies every column of every table. Otherwise only the listed columns, plus each table's primary key, are copied. Newly tracked columns are added to the history table; earlier snapshots have null there.
+
+## Queries
+
+Queries must be a single `SELECT` or `WITH` statement. They run on a read-only connection to the database's snapshot file. For example, to count records per snapshot:
+
+```sql
+SELECT snapshot_number AS label, COUNT(*) AS value
+FROM orders
+GROUP BY snapshot_number
+ORDER BY snapshot_number;
+```
+
+## API
+
+| Method and path | Body | Result |
+|---|---|---|
+| `GET /api/health` | | `{ "status": "ok" }` |
+| `POST /api/connection-tests` | `{ "connectionString" }` | `{ "source", "tables" }`, each table with its schema, `totalRows` and up to 10 preview `rows` |
+| `GET /api/databases` | | Tracked databases |
+| `POST /api/databases` | `{ "name", "connectionString" \| "source": { "type": "local-folder", "folder" }, "trackedTables"? }` | The new database (201) |
+| `GET /api/databases/{databaseId}` | | One database |
+| `PUT /api/databases/{databaseId}/tracked-tables` | `{ "trackedTables": null \| { "table": ["column", ...] } }` | The updated database |
+| `GET /api/databases/{databaseId}/tables` | | Table schemas from the source, with row previews |
+| `GET /api/databases/{databaseId}/snapshots` | | Snapshots, newest first, with per-table row counts and `sizeBytes` |
+| `POST /api/databases/{databaseId}/snapshots` | | Takes a manual snapshot (201); check its `status` |
+| `POST /api/databases/{databaseId}/queries` | `{ "sql", "limit"? }` | `{ "columns", "rows", "truncated" }` |
+
+Errors return `{ "error": "message" }` with status 400 (bad input or query), 404, 409 (snapshot already running, or no snapshots yet), 413 or 422 (the source folder or its files are invalid).
+
+## Not yet implemented
+
+- Scheduled snapshots and retention (snapshot TTL)
+- Google Drive sources
+- Query timeouts; a slow query blocks the server until it finishes
+- Authentication (the frontend reaches the API through the Vite dev proxy, so CORS is not needed in development)

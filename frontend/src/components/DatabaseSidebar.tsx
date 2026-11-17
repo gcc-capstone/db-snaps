@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { formatDate, frequencyLabels, type TrackedDatabase } from '../data/mockData'
+import { refreshAnalyses, takeSnapshot as takeBackendSnapshot } from '../data/apiClient'
+import { formatDate, frequencyLabels, type Snapshot, type TrackedDatabase } from '../data/mockData'
 import { createManualSnapshot, getSnapshots } from '../data/snapshotData'
 
 type NavItem = { to: string; label: string; icon: ReactNode; active: boolean }
@@ -42,7 +43,8 @@ const icons = {
 }
 
 // Persistent left navigation for everything inside one database.
-// The Add Snapshot button is fake: after a short wait it adds a manual snapshot to the history.
+// For backend databases, Add Snapshot takes a real snapshot and refreshes query-based analyses.
+// For mock databases it is fake: after a short wait it adds a manual snapshot to the history.
 function DatabaseSidebar({
   database,
   onUpdate,
@@ -52,6 +54,7 @@ function DatabaseSidebar({
 }) {
   const [taking, setTaking] = useState(false)
   const [lastTaken, setLastTaken] = useState<number | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   // The confirmation clears itself a few seconds after the snapshot completes.
   useEffect(() => {
     if (lastTaken === null) return
@@ -86,20 +89,35 @@ function DatabaseSidebar({
     </Link>
   )
 
-  const takeSnapshot = () => {
+  const addToHistory = (snapshot: Snapshot, analyses = database.analyses) => {
+    onUpdate({
+      ...database,
+      analyses,
+      snapshotCount: database.snapshotCount + 1,
+      lastSnapshotAt: snapshot.takenAt,
+      snapshots: [snapshot, ...getSnapshots(database)],
+    })
+    setTaking(false)
+    if (snapshot.status === 'complete') setLastTaken(snapshot.number)
+    else setFailure(`Snapshot #${snapshot.number} failed. ${snapshot.error ?? ''}`)
+  }
+
+  const takeSnapshot = async () => {
     setTaking(true)
     setLastTaken(null)
-    window.setTimeout(() => {
-      const snapshot = createManualSnapshot(database)
-      onUpdate({
-        ...database,
-        snapshotCount: database.snapshotCount + 1,
-        lastSnapshotAt: snapshot.takenAt,
-        snapshots: [snapshot, ...getSnapshots(database)],
-      })
+    setFailure(null)
+    if (!database.backendId) {
+      window.setTimeout(() => addToHistory(createManualSnapshot(database)), 1500)
+      return
+    }
+    try {
+      const snapshot = await takeBackendSnapshot(database.backendId)
+      const analyses = snapshot.status === 'complete' ? await refreshAnalyses(database.backendId, database.analyses) : database.analyses
+      addToHistory(snapshot, analyses)
+    } catch (error) {
       setTaking(false)
-      setLastTaken(snapshot.number)
-    }, 1500)
+      setFailure((error as Error).message)
+    }
   }
 
   return (
@@ -166,6 +184,11 @@ function DatabaseSidebar({
         {lastTaken !== null && (
           <p className="sidebar-status" role="status">
             Snapshot #{lastTaken} complete. <Link to={`${base}/snapshots`}>View</Link>
+          </p>
+        )}
+        {failure !== null && (
+          <p className="sidebar-status message message-error" role="alert">
+            {failure}
           </p>
         )}
       </nav>

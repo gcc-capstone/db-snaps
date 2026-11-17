@@ -5,20 +5,20 @@ import DiscardSetupButton from '../components/DiscardSetupButton'
 import SnapshotTimingFields from '../components/SnapshotTimingFields'
 import TablePicker, { type TableSelection } from '../components/TablePicker'
 import TrackingModeOptions from '../components/TrackingModeOptions'
+import { createTrackedDatabase, saveTrackedTables } from '../data/apiClient'
 import {
-  createDatabase,
   trackedTablesFor,
   type NewDatabaseState,
   type SnapshotFrequency,
   type SnapshotRetention,
   type TrackingMode,
 } from '../data/mockData'
-import { sampleTables, type TrackedTables } from '../data/sampleTables'
+import { sampleTables, type TablePreview, type TrackedTables } from '../data/sampleTables'
 import NotFound from './NotFound'
 
-function toSelections(tracked: TrackedTables): Record<string, TableSelection> {
+function toSelections(tracked: TrackedTables, tables: TablePreview[]): Record<string, TableSelection> {
   return Object.fromEntries(
-    sampleTables.map((t): [string, TableSelection] => [t.name, { tracked: t.name in tracked, columns: tracked[t.name] ?? [] }]),
+    tables.map((t): [string, TableSelection] => [t.name, { tracked: t.name in tracked, columns: tracked[t.name] ?? [] }]),
   )
 }
 
@@ -38,11 +38,14 @@ function DatabaseSettings({ databases, onCreate, onUpdate }: DatabaseActions) {
   const draft = useLocation().state as NewDatabaseState | null
   const existing = databases.find((d) => d.id === databaseId)
   const isNew = databaseId === undefined
+  const tables = existing?.tables ?? draft?.tables ?? sampleTables
   const [frequency, setFrequency] = useState<SnapshotFrequency>(existing?.frequency ?? draft?.frequency ?? 'monthly')
   const [retention, setRetention] = useState<SnapshotRetention>(existing?.retention ?? draft?.retention ?? 'forever')
   const [mode, setMode] = useState<TrackingMode>(existing?.trackingMode ?? 'custom')
   // New databases start with nothing tracked.
-  const [selections, setSelections] = useState(() => toSelections(existing?.trackedTables ?? {}))
+  const [selections, setSelections] = useState(() => toSelections(existing?.trackedTables ?? {}, tables))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   // Set once, so picking an option card doesn't fold the picker away while it is being used.
   const [customStartsOpen] = useState(mode === 'custom')
 
@@ -54,7 +57,7 @@ function DatabaseSettings({ databases, onCreate, onUpdate }: DatabaseActions) {
   // Switching an existing database to on-demand keeps what it already tracks, so its analyses keep working.
   const handleModeChange = (next: Exclude<TrackingMode, 'custom'>) => {
     setMode(next)
-    if (next === 'all') setSelections(toSelections(trackedTablesFor('all')))
+    if (next === 'all') setSelections(toSelections(trackedTablesFor('all', tables), tables))
   }
 
   const handlePickerChange = (table: string, selection: TableSelection) => {
@@ -62,17 +65,25 @@ function DatabaseSettings({ databases, onCreate, onUpdate }: DatabaseActions) {
     setSelections((current) => ({ ...current, [table]: selection }))
   }
 
-  const handleSave = (event: FormEvent) => {
+  const handleSave = async (event: FormEvent) => {
     event.preventDefault()
     const settings = { frequency, retention, trackingMode: mode, trackedTables: toTrackedTables(selections) }
-    if (existing) {
-      onUpdate({ ...existing, ...settings })
-      navigate(`/databases/${existing.id}`)
-    } else if (draft) {
-      const { name, engine, host, username } = draft
-      const database = createDatabase({ name, engine, host, username }, settings)
-      onCreate(database)
-      navigate(`/databases/${database.id}`)
+    setSaving(true)
+    setError(null)
+    try {
+      if (existing) {
+        await saveTrackedTables(existing, settings)
+        onUpdate({ ...existing, ...settings })
+        navigate(`/databases/${existing.id}`)
+      } else if (draft) {
+        const { name, engine, host, username, connectionString } = draft
+        const database = await createTrackedDatabase({ name, engine, host, username, connectionString, tables: draft.tables }, settings)
+        onCreate(database)
+        navigate(`/databases/${database.id}`)
+      }
+    } catch (caught) {
+      setError((caught as Error).message)
+      setSaving(false)
     }
   }
 
@@ -82,7 +93,7 @@ function DatabaseSettings({ databases, onCreate, onUpdate }: DatabaseActions) {
         Pick the tables to include in each snapshot, then the columns to keep from each one. A few sample rows are
         shown to help you choose.
       </p>
-      <TablePicker tables={sampleTables} selections={selections} onChange={handlePickerChange} />
+      <TablePicker tables={tables} selections={selections} onChange={handlePickerChange} />
     </>
   )
 
@@ -127,9 +138,11 @@ function DatabaseSettings({ databases, onCreate, onUpdate }: DatabaseActions) {
           onRetentionChange={setRetention}
         />
 
+        {error && <p className="message message-error">{error}</p>}
+
         <div className="row save-bar">
-          <button type="submit" className="btn btn-primary">
-            {isNew ? 'Create Database' : 'Save Settings'}
+          <button type="submit" className="btn btn-primary" disabled={saving}>
+            {saving ? 'Saving…' : isNew ? 'Create Database' : 'Save Settings'}
           </button>
           {existing ? (
             <Link to={`/databases/${existing.id}`} className="btn btn-secondary">

@@ -1,6 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
+import DemoConnectionsDialog from '../components/DemoConnectionsDialog'
+import { isDriveConnection, testConnection as testDriveConnection } from '../data/apiClient'
 import type { DatabaseDraft } from '../data/mockData'
+import type { TablePreview } from '../data/sampleTables'
 
 const engineNames: [string, string][] = [
   ['postgres', 'PostgreSQL'],
@@ -12,6 +15,9 @@ const engineNames: [string, string][] = [
 
 // Best-effort labels for display; accepts URL, JDBC, and key=value connection strings.
 function describeConnection(connectionString: string) {
+  if (isDriveConnection(connectionString)) {
+    return { engine: 'Google Drive (demo)', host: connectionString.replace(/^gdrive:\/\//i, '') }
+  }
   const lower = connectionString.toLowerCase()
   const engine = engineNames.find(([key]) => lower.includes(key))?.[1] ?? 'Database'
   const host =
@@ -21,32 +27,59 @@ function describeConnection(connectionString: string) {
   return { engine, host: host.trim() }
 }
 
+// The demo connections pop up the first time the page is opened in a browser session.
+const demoSeenKey = 'motus-demo-connections-seen'
+
+type TestResult = { ok: true; message: string; tables?: TablePreview[] } | { ok: false; message: string }
+
 function NewDatabase() {
   const navigate = useNavigate()
   const [name, setName] = useState('')
   const [connectionString, setConnectionString] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [testResult, setTestResult] = useState<'success' | 'error' | null>(null)
+  const [testResult, setTestResult] = useState<TestResult | null>(null)
+  const [testing, setTesting] = useState(false)
+  const [showDemo, setShowDemo] = useState(() => sessionStorage.getItem(demoSeenKey) === null)
 
   const missing = [
     name.trim() === '' && 'database name',
     connectionString.trim() === '' && 'connection string',
   ].filter(Boolean)
 
-  // Fake connection test: only checks that the required fields are filled in.
-  const testConnection = () => setTestResult(missing.length === 0 ? 'success' : 'error')
+  const closeDemo = () => {
+    sessionStorage.setItem(demoSeenKey, 'true')
+    setShowDemo(false)
+  }
 
-  const handleCreate = (event: FormEvent) => {
-    event.preventDefault()
-    if (missing.length > 0) {
-      setTestResult('error')
-      return
+  // Demo Google Drive strings are checked by the backend, which also returns their tables.
+  // Any other connection string gets the prototype's fake test, which only checks that the fields are filled in.
+  const runTest = async (): Promise<TestResult> => {
+    if (missing.length > 0) return { ok: false, message: `Enter a ${missing.join(' and ')}.` }
+    if (!isDriveConnection(connectionString)) return { ok: true, message: 'Connection successful.' }
+    setTesting(true)
+    try {
+      const tables = await testDriveConnection(connectionString.trim())
+      return { ok: true, message: `Connection successful. Found ${tables.map((t) => t.name).join(', ')}.`, tables }
+    } catch (error) {
+      return { ok: false, message: (error as Error).message }
+    } finally {
+      setTesting(false)
     }
+  }
+
+  const testConnection = async () => setTestResult(await runTest())
+
+  const handleCreate = async (event: FormEvent) => {
+    event.preventDefault()
+    const result = testResult?.ok ? testResult : await runTest()
+    setTestResult(result)
+    if (!result.ok) return
     const draft: DatabaseDraft = {
       name: name.trim(),
       ...describeConnection(connectionString.trim()),
       username: username.trim(),
+      ...(isDriveConnection(connectionString) && { connectionString: connectionString.trim(), tables: result.tables }),
     }
     // The password is not kept anywhere in this prototype.
     navigate('/databases/new/tracking', { state: draft })
@@ -58,8 +91,24 @@ function NewDatabase() {
         <div>
           <p className="eyebrow">Step 1 of 2</p>
           <h1>Add a Database</h1>
+          <p className="small">
+            <button type="button" className="link-button" onClick={() => setShowDemo(true)}>
+              Show demo connection strings
+            </button>
+          </p>
         </div>
       </div>
+
+      <DemoConnectionsDialog
+        open={showDemo}
+        onClose={closeDemo}
+        onUse={(connection) => {
+          setName(connection.name)
+          setConnectionString(connection.connectionString)
+          setTestResult(null)
+          closeDemo()
+        }}
+      />
 
       <form className="panel form" onSubmit={handleCreate}>
         <label className="field">
@@ -93,16 +142,17 @@ function NewDatabase() {
           </label>
         </div>
 
-        {testResult === 'success' && <p className="message message-success">Connection successful.</p>}
-        {testResult === 'error' && missing.length > 0 && (
-          <p className="message message-error">Enter a {missing.join(' and ')}.</p>
+        {testResult && (
+          <p className={testResult.ok ? 'message message-success' : 'message message-error'} role="status">
+            {testResult.message}
+          </p>
         )}
 
         <div className="row">
-          <button type="button" className="btn btn-secondary" onClick={testConnection}>
-            Test Connection
+          <button type="button" className="btn btn-secondary" onClick={testConnection} disabled={testing}>
+            {testing ? 'Testing…' : 'Test Connection'}
           </button>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={testing}>
             Create
           </button>
         </div>

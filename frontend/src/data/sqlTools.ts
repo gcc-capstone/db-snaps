@@ -1,6 +1,6 @@
 // Dummy SQL helpers for the prototype. Nothing here talks to a real database or AI.
 
-import { sampleTables, type TrackedTables } from './sampleTables'
+import { sampleTables, type TablePreview, type TrackedTables } from './sampleTables'
 
 export type SqlValidation = { ok: true } | { ok: false; error: string }
 
@@ -58,12 +58,12 @@ export function validateSql(raw: string): SqlValidation {
 
 // Columns a query reads, by table, plus each table's primary key (needed to match records between snapshots).
 // Best effort: any word in the query that names a column of a table in its FROM or JOIN clauses counts.
-export function findReferencedColumns(raw: string): TrackedTables {
+export function findReferencedColumns(raw: string, tables: TablePreview[] = sampleTables): TrackedTables {
   const code = raw.replace(/'[^']*'/g, "''").toLowerCase()
   const words = new Set(code.match(/[a-z_][a-z0-9_]*/g) ?? [])
   const tableNames = new Set([...code.matchAll(/\b(?:from|join)\s+([a-z_][\w.]*)/g)].map((m) => m[1].split('.').pop()!))
   return Object.fromEntries(
-    sampleTables
+    tables
       .filter((t) => tableNames.has(t.name))
       .map((t) => [t.name, t.columns.map((c) => c.name).filter((c) => c === t.primaryKey || words.has(c))]),
   )
