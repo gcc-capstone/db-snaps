@@ -87,25 +87,104 @@ export async function testConnection(connectionString: string): Promise<TablePre
   return result.tables.map(toTablePreview)
 }
 
+type BackendDatabase = {
+  id: string
+  frequency: SnapshotSettings['frequency']
+  retention: SnapshotSettings['retention']
+}
+
 // Creates the database in the backend when the draft came from a demo Google Drive connection string.
+// The backend takes the first snapshot immediately and stores frequency/retention for the scheduler.
 export async function createTrackedDatabase(draft: DatabaseDraft, settings: SnapshotSettings): Promise<TrackedDatabase> {
   const database = createDatabase(draft, settings)
   if (!draft.connectionString || !isDriveConnection(draft.connectionString)) return database
-  const created = await request<{ id: string }>('POST', '/databases', {
+  const created = await request<BackendDatabase>('POST', '/databases', {
     name: draft.name,
     connectionString: draft.connectionString,
     trackedTables: backendTracked(settings),
+    frequency: settings.frequency,
+    retention: settings.retention,
   })
-  return { ...database, backendId: created.id }
+  const snapshots = await listSnapshots(created.id)
+  const latestComplete = snapshots.find((s) => s.status === 'complete')
+  return {
+    ...database,
+    backendId: created.id,
+    frequency: created.frequency,
+    retention: created.retention,
+    snapshotCount: snapshots.length,
+    lastSnapshotAt: latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null,
+    snapshots,
+  }
 }
 
+export async function saveDatabaseSettings(database: TrackedDatabase, settings: SnapshotSettings): Promise<void> {
+  if (!database.backendId) return
+  await request('PUT', `/databases/${database.backendId}/settings`, {
+    frequency: settings.frequency,
+    retention: settings.retention,
+    trackedTables: backendTracked(settings),
+  })
+}
+
+// On-demand tracking only needs to push the new column set; timing settings stay as they are.
 export async function saveTrackedTables(database: TrackedDatabase, settings: SnapshotSettings): Promise<void> {
   if (!database.backendId) return
-  await request('PUT', `/databases/${database.backendId}/tracked-tables`, { trackedTables: backendTracked(settings) })
+  await request('PUT', `/databases/${database.backendId}/settings`, {
+    trackedTables: backendTracked(settings),
+  })
+}
+
+export async function listSnapshots(backendId: string): Promise<Snapshot[]> {
+  const snapshots = await request<BackendSnapshot[]>('GET', `/databases/${backendId}/snapshots`)
+  return snapshots.map(toSnapshot)
 }
 
 export async function takeSnapshot(backendId: string): Promise<Snapshot> {
   return toSnapshot(await request<BackendSnapshot>('POST', `/databases/${backendId}/snapshots`))
+}
+
+export type SimulateResult = {
+  periods: number
+  snapshots: Snapshot[]
+  simulatedUntil: string | null
+}
+
+// Advances the backend clock by N schedule periods, evolves demo source data, and takes scheduled snapshots.
+export async function simulateTime(backendId: string, periods: number): Promise<SimulateResult> {
+  const result = await request<{ periods: number; snapshots: BackendSnapshot[]; simulatedUntil: string | null }>(
+    'POST',
+    `/databases/${backendId}/simulate`,
+    { periods },
+  )
+  return {
+    periods: result.periods,
+    snapshots: result.snapshots.map(toSnapshot),
+    simulatedUntil: result.simulatedUntil,
+  }
+}
+
+// How many periods to jump for a presentation "fast forward" (capped so demos stay snappy).
+export function demoJumpPeriods(frequency: SnapshotSettings['frequency']): number {
+  if (frequency === 'yearly') return 5
+  if (frequency === 'monthly') return 12
+  return 12
+}
+
+// Runs a simulation and refreshes local snapshot + analysis state for a backend database.
+export async function applyTimeSimulation(database: TrackedDatabase, periods: number): Promise<TrackedDatabase> {
+  if (!database.backendId) throw new Error('Time simulation requires a backend database.')
+  await simulateTime(database.backendId, periods)
+  const snapshots = await listSnapshots(database.backendId)
+  const latestComplete = snapshots.find((s) => s.status === 'complete')
+  const analyses = await refreshAnalyses(database.backendId, database.analyses)
+  return {
+    ...database,
+    snapshots,
+    snapshotCount: snapshots.length,
+    lastSnapshotAt: latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null,
+    analyses,
+  }
 }
 
 export async function runQuery(backendId: string, sql: string): Promise<QueryResult> {

@@ -27,7 +27,8 @@ function DemoConnectionsDialog({ open, onClose, onUse }: DemoConnectionsDialogPr
           <h2 id={titleId}>Try the Demo Connections</h2>
           <p className="muted small">
             These connection strings stand in for Google Drive folders. Type one into the Connection string field, or
-            use the buttons below. The backend must be running.
+            use the buttons below. After you create the database, use Simulate time on its page to fast-forward
+            snapshots. The backend must be running.
           </p>
         </div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={onClose}>

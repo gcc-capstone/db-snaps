@@ -151,6 +151,23 @@ export class SnapshotStore {
     return this.listSnapshots().find((s) => s.id === id)
   }
 
+  // Newest successful snapshot's taken_at, or null when none have completed.
+  latestSuccessfulTakenAt(): string | null {
+    const row = this.db
+      .prepare("SELECT taken_at FROM motus_snapshots WHERE status = 'complete' ORDER BY number DESC LIMIT 1")
+      .get() as { taken_at: string } | undefined
+    return row?.taken_at ?? null
+  }
+
+  // Deletes finished snapshots taken before cutoff. History rows cascade. Running snapshots are left alone.
+  // Returns how many snapshot rows were removed.
+  deleteExpired(cutoff: Date): number {
+    const result = this.db
+      .prepare("DELETE FROM motus_snapshots WHERE taken_at < ? AND status IN ('complete', 'failed')")
+      .run(cutoff.toISOString())
+    return Number(result.changes)
+  }
+
   // Creates the history table, or adds columns that are newly tracked. Returns its data columns in order.
   private ensureHistoryTable(schema: TableSchema): string[] {
     const table = historyPrefix + schema.name

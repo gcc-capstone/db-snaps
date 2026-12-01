@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import {
+  isSnapshotFrequency,
+  isSnapshotRetention,
+  type SnapshotFrequency,
+  type SnapshotRetention,
+} from '../schedule/timing.ts'
 import type { SourceConfig } from '../sources/types.ts'
 
 // Table name -> tracked column names. null tracks every column of every table, including ones added later.
@@ -10,7 +16,15 @@ export type TrackedDatabase = {
   name: string
   source: SourceConfig
   trackedTables: TrackedTables
+  frequency: SnapshotFrequency
+  retention: SnapshotRetention
   createdAt: string
+}
+
+export type DatabaseSettings = {
+  frequency?: SnapshotFrequency
+  retention?: SnapshotRetention
+  trackedTables?: TrackedTables
 }
 
 const schema = `
@@ -20,6 +34,8 @@ CREATE TABLE IF NOT EXISTS tracked_databases (
   source_type TEXT NOT NULL,
   source_location TEXT NOT NULL,
   tracked_tables TEXT,
+  frequency TEXT NOT NULL DEFAULT 'monthly',
+  retention TEXT NOT NULL DEFAULT 'forever',
   created_at TEXT NOT NULL
 );
 `
@@ -30,6 +46,8 @@ type DatabaseRow = {
   source_type: string
   source_location: string
   tracked_tables: string | null
+  frequency: string
+  retention: string
   created_at: string
 }
 
@@ -40,6 +58,7 @@ export class Catalog {
   constructor(file: string) {
     this.db = new DatabaseSync(file)
     this.db.exec(schema)
+    migrate(this.db)
   }
 
   close(): void {
@@ -56,17 +75,71 @@ export class Catalog {
     return row && fromRow(row)
   }
 
-  create(name: string, source: SourceConfig, trackedTables: TrackedTables, now: Date = new Date()): TrackedDatabase {
-    const database: TrackedDatabase = { id: randomUUID(), name, source, trackedTables, createdAt: now.toISOString() }
+  create(
+    name: string,
+    source: SourceConfig,
+    trackedTables: TrackedTables,
+    frequency: SnapshotFrequency = 'monthly',
+    retention: SnapshotRetention = 'forever',
+    now: Date = new Date(),
+  ): TrackedDatabase {
+    const database: TrackedDatabase = {
+      id: randomUUID(),
+      name,
+      source,
+      trackedTables,
+      frequency,
+      retention,
+      createdAt: now.toISOString(),
+    }
     this.db
-      .prepare('INSERT INTO tracked_databases (id, name, source_type, source_location, tracked_tables, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-      .run(database.id, name, source.type, source.folder, toJson(trackedTables), database.createdAt)
+      .prepare(
+        'INSERT INTO tracked_databases (id, name, source_type, source_location, tracked_tables, frequency, retention, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        database.id,
+        name,
+        source.type,
+        source.folder,
+        toJson(trackedTables),
+        frequency,
+        retention,
+        database.createdAt,
+      )
     return database
   }
 
   setTrackedTables(id: string, trackedTables: TrackedTables): TrackedDatabase | undefined {
     this.db.prepare('UPDATE tracked_databases SET tracked_tables = ? WHERE id = ?').run(toJson(trackedTables), id)
     return this.get(id)
+  }
+
+  // Updates any combination of frequency, retention and tracked tables. Returns undefined if the database is missing.
+  updateSettings(id: string, settings: DatabaseSettings): TrackedDatabase | undefined {
+    if (!this.get(id)) return undefined
+    if (settings.frequency !== undefined) {
+      this.db.prepare('UPDATE tracked_databases SET frequency = ? WHERE id = ?').run(settings.frequency, id)
+    }
+    if (settings.retention !== undefined) {
+      this.db.prepare('UPDATE tracked_databases SET retention = ? WHERE id = ?').run(settings.retention, id)
+    }
+    if (settings.trackedTables !== undefined) {
+      this.db.prepare('UPDATE tracked_databases SET tracked_tables = ? WHERE id = ?').run(toJson(settings.trackedTables), id)
+    }
+    return this.get(id)
+  }
+}
+
+// Catalog files created before frequency/retention existed.
+function migrate(db: DatabaseSync): void {
+  const columns = new Set(
+    (db.prepare("SELECT name FROM pragma_table_info('tracked_databases')").all() as { name: string }[]).map((c) => c.name),
+  )
+  if (!columns.has('frequency')) {
+    db.exec("ALTER TABLE tracked_databases ADD COLUMN frequency TEXT NOT NULL DEFAULT 'monthly'")
+  }
+  if (!columns.has('retention')) {
+    db.exec("ALTER TABLE tracked_databases ADD COLUMN retention TEXT NOT NULL DEFAULT 'forever'")
   }
 }
 
@@ -80,6 +153,8 @@ function fromRow(row: DatabaseRow): TrackedDatabase {
     name: row.name,
     source: { type: 'local-folder', folder: row.source_location },
     trackedTables: row.tracked_tables === null ? null : (JSON.parse(row.tracked_tables) as Record<string, string[]>),
+    frequency: isSnapshotFrequency(row.frequency) ? row.frequency : 'monthly',
+    retention: isSnapshotRetention(row.retention) ? row.retention : 'forever',
     createdAt: row.created_at,
   }
 }

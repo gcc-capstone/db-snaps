@@ -27,6 +27,7 @@ npm run typecheck   # tsc, no output files
 | `DATA_DIR` | `data` | Where Motus writes its SQLite files (git-ignored) |
 | `SOURCES_ROOT` | `sample-data` | Folder that local-folder sources must live directly inside |
 | `QUERY_ROW_LIMIT` | `10000` | Most rows a query returns |
+| `SCHEDULE_INTERVAL_MS` | `60000` | How often the in-process scheduler checks for due snapshots |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error` |
 
 Relative paths are resolved from `backend/`.
@@ -65,13 +66,15 @@ Until Google Drive is supported, a connection string of the form `gdrive://motus
 
 ## Storage
 
-- `DATA_DIR/motus.db` holds the list of tracked databases and their settings.
+- `DATA_DIR/motus.db` holds the list of tracked databases and their settings (including snapshot frequency and retention).
 - `DATA_DIR/databases/<databaseId>.db` holds one database's snapshots:
   - `motus_snapshots` and `motus_snapshot_tables` hold snapshot metadata.
   - `motus_history_<table>` holds a full copy of the tracked rows of every snapshot, keyed by snapshot and primary key.
   - `<table>` is a view over the history with `snapshot_id`, `snapshot_number`, `snapshot_taken_at` and `snapshot_year` added. Queries use these views.
 
 A snapshot reads every tracked table from the source, then writes them in one transaction. If anything fails, the snapshot is recorded as `failed` with an error message and none of its rows are kept.
+
+Creating a database takes the first snapshot immediately (trigger `scheduled`) so queries work right away. After that, the in-process scheduler polls every `SCHEDULE_INTERVAL_MS` and takes another snapshot when `last successful snapshot + frequency` has elapsed (`daily` / `weekly` / `monthly` / `yearly`). Snapshots older than the database's retention (`3-months` … `5-years`, or `forever`) are deleted automatically after each snapshot and on each scheduler pass.
 
 Tracking `null` copies every column of every table. Otherwise only the listed columns, plus each table's primary key, are copied. Newly tracked columns are added to the history table; earlier snapshots have null there.
 
@@ -93,19 +96,20 @@ ORDER BY snapshot_number;
 | `GET /api/health` | | `{ "status": "ok" }` |
 | `POST /api/connection-tests` | `{ "connectionString" }` | `{ "source", "tables" }`, each table with its schema, `totalRows` and up to 10 preview `rows` |
 | `GET /api/databases` | | Tracked databases |
-| `POST /api/databases` | `{ "name", "connectionString" \| "source": { "type": "local-folder", "folder" }, "trackedTables"? }` | The new database (201) |
+| `POST /api/databases` | `{ "name", "connectionString" \| "source": { "type": "local-folder", "folder" }, "trackedTables"?, "frequency"?, "retention"? }` | The new database (201); also takes the first snapshot |
 | `GET /api/databases/{databaseId}` | | One database |
+| `PUT /api/databases/{databaseId}/settings` | `{ "frequency"?, "retention"?, "trackedTables"? }` (at least one) | The updated database |
 | `PUT /api/databases/{databaseId}/tracked-tables` | `{ "trackedTables": null \| { "table": ["column", ...] } }` | The updated database |
 | `GET /api/databases/{databaseId}/tables` | | Table schemas from the source, with row previews |
 | `GET /api/databases/{databaseId}/snapshots` | | Snapshots, newest first, with per-table row counts and `sizeBytes` |
 | `POST /api/databases/{databaseId}/snapshots` | | Takes a manual snapshot (201); check its `status` |
+| `POST /api/databases/{databaseId}/simulate` | `{ "periods": 1..24 }` | Advances the schedule by N periods: evolves demo source data and takes a scheduled snapshot each step |
 | `POST /api/databases/{databaseId}/queries` | `{ "sql", "limit"? }` | `{ "columns", "rows", "truncated" }` |
 
 Errors return `{ "error": "message" }` with status 400 (bad input or query), 404, 409 (snapshot already running, or no snapshots yet), 413 or 422 (the source folder or its files are invalid).
 
 ## Not yet implemented
 
-- Scheduled snapshots and retention (snapshot TTL)
-- Google Drive sources
+- Google Drive sources (demo `gdrive://motus-demo/<folder>` strings map to local folders today)
 - Query timeouts; a slow query blocks the server until it finishes
 - Authentication (the frontend reaches the API through the Vite dev proxy, so CORS is not needed in development)

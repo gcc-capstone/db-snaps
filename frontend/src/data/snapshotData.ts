@@ -1,6 +1,6 @@
-// Dummy snapshot history for the prototype. Nothing here talks to a real database.
-// History is generated from each database's snapshot count, frequency and last snapshot time,
-// so it always agrees with the numbers shown elsewhere in the UI.
+// Dummy snapshot history for mock (non-backend) databases. Backend databases store real history
+// on the API and keep it in `database.snapshots` via apiClient / the Snapshots page.
+// Generated history matches each mock database's snapshot count, frequency and last snapshot time.
 
 import type { Snapshot, TrackedDatabase } from './mockData'
 import { sampleTables } from './sampleTables'

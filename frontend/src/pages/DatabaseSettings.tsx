@@ -5,7 +5,7 @@ import DiscardSetupButton from '../components/DiscardSetupButton'
 import SnapshotTimingFields from '../components/SnapshotTimingFields'
 import TablePicker, { type TableSelection } from '../components/TablePicker'
 import TrackingModeOptions from '../components/TrackingModeOptions'
-import { createTrackedDatabase, saveTrackedTables } from '../data/apiClient'
+import { createTrackedDatabase, saveDatabaseSettings } from '../data/apiClient'
 import {
   trackedTablesFor,
   type NewDatabaseState,
@@ -72,7 +72,7 @@ function DatabaseSettings({ databases, onCreate, onUpdate }: DatabaseActions) {
     setError(null)
     try {
       if (existing) {
-        await saveTrackedTables(existing, settings)
+        await saveDatabaseSettings(existing, settings)
         onUpdate({ ...existing, ...settings })
         navigate(`/databases/${existing.id}`)
       } else if (draft) {

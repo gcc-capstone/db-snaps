@@ -29,11 +29,18 @@ async function call(method: string, route: string, body?: unknown) {
   return { status: response.status, body: (await response.json()) as any }
 }
 
-test('creates a database, snapshots it and queries the snapshot', async () => {
-  const created = await call('POST', '/api/databases', { name: 'Inventory', source: { type: 'local-folder', folder: 'inventory' } })
+test('creates a database, takes the first snapshot, and queries it', async () => {
+  const created = await call('POST', '/api/databases', {
+    name: 'Inventory',
+    source: { type: 'local-folder', folder: 'inventory' },
+    frequency: 'weekly',
+    retention: '1-year',
+  })
   assert.equal(created.status, 201)
   const id = created.body.id
   assert.equal(created.body.trackedTables, null)
+  assert.equal(created.body.frequency, 'weekly')
+  assert.equal(created.body.retention, '1-year')
 
   assert.deepEqual((await call('GET', '/api/databases')).body.map((d: { id: string }) => d.id), [id])
 
@@ -42,8 +49,11 @@ test('creates a database, snapshots it and queries the snapshot', async () => {
   assert.equal(tables.body[1].totalRows, 3)
   assert.deepEqual(tables.body[0].rows[0], { warehouse_id: 'W1', city: 'Pittsburgh', active: 1 })
 
-  assert.deepEqual((await call('GET', `/api/databases/${id}/snapshots`)).body, [])
-  assert.equal((await call('POST', `/api/databases/${id}/queries`, { sql: 'SELECT 1' })).status, 409)
+  // Create takes snapshot #1 on a schedule trigger so queries work immediately.
+  const initial = await call('GET', `/api/databases/${id}/snapshots`)
+  assert.equal(initial.body.length, 1)
+  assert.equal(initial.body[0].status, 'complete')
+  assert.equal(initial.body[0].trigger, 'scheduled')
 
   const snapshot = await call('POST', `/api/databases/${id}/snapshots`)
   assert.equal(snapshot.status, 201)
@@ -51,10 +61,10 @@ test('creates a database, snapshots it and queries the snapshot', async () => {
   assert.equal(snapshot.body.trigger, 'manual')
 
   const list = await call('GET', `/api/databases/${id}/snapshots`)
-  assert.deepEqual(list.body.map((s: { number: number }) => s.number), [1])
+  assert.deepEqual(list.body.map((s: { number: number }) => s.number), [2, 1])
 
   const result = await call('POST', `/api/databases/${id}/queries`, {
-    sql: 'SELECT snapshot_number AS label, SUM(quantity) AS value FROM stock GROUP BY snapshot_number',
+    sql: 'SELECT snapshot_number AS label, SUM(quantity) AS value FROM stock WHERE snapshot_number = 1 GROUP BY snapshot_number',
   })
   assert.equal(result.status, 200)
   assert.deepEqual(result.body, { columns: ['label', 'value'], rows: [[1, 52]], truncated: false })
@@ -66,6 +76,24 @@ test('creates a database, snapshots it and queries the snapshot', async () => {
   const bad = await call('POST', `/api/databases/${id}/queries`, { sql: 'DROP TABLE stock' })
   assert.equal(bad.status, 400)
   assert.match(bad.body.error, /must start with SELECT or WITH/)
+})
+
+test('updates frequency and retention through settings', async () => {
+  const created = await call('POST', '/api/databases', { name: 'Settings DB', source: { type: 'local-folder', folder: 'inventory' } })
+  const id = created.body.id
+  assert.equal(created.body.frequency, 'monthly')
+  assert.equal(created.body.retention, 'forever')
+
+  const updated = await call('PUT', `/api/databases/${id}/settings`, { frequency: 'daily', retention: '6-months' })
+  assert.equal(updated.status, 200)
+  assert.equal(updated.body.frequency, 'daily')
+  assert.equal(updated.body.retention, '6-months')
+
+  const bad = await call('PUT', `/api/databases/${id}/settings`, { frequency: 'hourly' })
+  assert.equal(bad.status, 400)
+
+  const empty = await call('PUT', `/api/databases/${id}/settings`, {})
+  assert.equal(empty.status, 400)
 })
 
 test('tests a demo Google Drive connection string and creates a database from it', async () => {

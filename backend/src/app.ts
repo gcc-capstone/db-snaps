@@ -4,6 +4,14 @@ import { performance } from 'node:perf_hooks'
 import path from 'node:path'
 import { log } from './logger.ts'
 import { QueryError, runQuery } from './queries/runQuery.ts'
+import { applyRetention, openStoreIfPresent, Scheduler } from './schedule/scheduler.ts'
+import { parseSimulatePeriods, simulatePeriods } from './schedule/simulate.ts'
+import {
+  isSnapshotFrequency,
+  isSnapshotRetention,
+  type SnapshotFrequency,
+  type SnapshotRetention,
+} from './schedule/timing.ts'
 import { resolveTracked, takeSnapshot } from './snapshots/takeSnapshot.ts'
 import { ConnectionStringError, mockDriveAccount, parseConnectionString } from './sources/connectionString.ts'
 import { createSource, isValidFolderName } from './sources/createSource.ts'
@@ -11,7 +19,7 @@ import { SourceError } from './sources/localFolderSource.ts'
 import { previewTables } from './sources/previewTables.ts'
 import type { SourceConfig } from './sources/types.ts'
 import { Catalog, type TrackedDatabase, type TrackedTables } from './store/catalog.ts'
-import { SnapshotStore } from './store/snapshotStore.ts'
+import { SnapshotStore, type Snapshot, type SnapshotTrigger } from './store/snapshotStore.ts'
 
 export type AppConfig = {
   // Where Motus keeps its own SQLite files.
@@ -20,6 +28,8 @@ export type AppConfig = {
   sourcesRoot: string
   // Most rows a query returns; requests may ask for fewer.
   queryRowLimit: number
+  // How often the in-process scheduler polls; 0 or omitted disables it (tests).
+  scheduleIntervalMs?: number
 }
 
 class HttpError extends Error {
@@ -36,7 +46,11 @@ type Route = { method: string; path: RegExp; name: string; handler: Handler }
 
 const maxBodyBytes = 1_000_000
 
-export function createApp(config: AppConfig): { server: Server; close: () => void } {
+export function createApp(config: AppConfig): {
+  server: Server
+  close: () => void
+  scheduler: Scheduler
+} {
   mkdirSync(path.join(config.dataDir, 'databases'), { recursive: true })
   const catalog = new Catalog(path.join(config.dataDir, 'motus.db'))
   const storeFile = (id: string) => path.join(config.dataDir, 'databases', `${id}.db`)
@@ -70,6 +84,37 @@ export function createApp(config: AppConfig): { server: Server; close: () => voi
     }
   }
 
+  const runSnapshot = async (databaseId: string, trigger: SnapshotTrigger): Promise<Snapshot> => {
+    const database = requireDatabase(databaseId)
+    if (snapshotting.has(database.id)) throw new HttpError(409, 'A snapshot of this database is already running')
+    snapshotting.add(database.id)
+    const store = new SnapshotStore(storeFile(database.id))
+    try {
+      const snapshot = await takeSnapshot(store, sourceFor(database.source), database.trackedTables, trigger)
+      applyRetention(store, database.retention, new Date(), database.id)
+      log(snapshot.status === 'complete' ? 'info' : 'warn', 'snapshot finished', {
+        database_id: database.id,
+        snapshot_number: snapshot.number,
+        status: snapshot.status,
+        trigger,
+        rows: snapshot.rows,
+        duration_ms: snapshot.durationMs,
+        error_message: snapshot.error ?? undefined,
+      })
+      return snapshot
+    } finally {
+      store.close()
+      snapshotting.delete(database.id)
+    }
+  }
+
+  const scheduler = new Scheduler({
+    catalog,
+    openStore: (id) => openStoreIfPresent(storeFile(id), (file) => new SnapshotStore(file)),
+    runSnapshot,
+    intervalMs: config.scheduleIntervalMs ?? 0,
+  })
+
   const routes: Route[] = [
     {
       method: 'GET',
@@ -102,8 +147,13 @@ export function createApp(config: AppConfig): { server: Server; close: () => voi
         if (!name || name.length > 200) throw new HttpError(400, '"name" must be 1 to 200 characters')
         const source = input.connectionString !== undefined ? sourceFromConnectionString(input.connectionString) : parseSource(input.source)
         const tracked = parseTrackedTables(input.trackedTables)
+        const frequency = parseFrequency(input.frequency, 'monthly')
+        const retention = parseRetention(input.retention, 'forever')
         await checkTracked(source, tracked)
-        return [201, catalog.create(name, source, tracked)]
+        const database = catalog.create(name, source, tracked, frequency, retention)
+        // First snapshot starts the schedule baseline; failure is recorded on the snapshot, not the create.
+        await runSnapshot(database.id, 'scheduled')
+        return [201, catalog.get(database.id)!]
       },
     },
     {
@@ -111,6 +161,26 @@ export function createApp(config: AppConfig): { server: Server; close: () => voi
       path: /^\/api\/databases\/([^/]+)$/,
       name: '/api/databases/{databaseId}',
       handler: ({ params }) => [200, requireDatabase(params[0])],
+    },
+    {
+      method: 'PUT',
+      path: /^\/api\/databases\/([^/]+)\/settings$/,
+      name: '/api/databases/{databaseId}/settings',
+      handler: async ({ params, body }) => {
+        const database = requireDatabase(params[0])
+        const input = requireObject(body)
+        const hasFrequency = input.frequency !== undefined
+        const hasRetention = input.retention !== undefined
+        const hasTracked = input.trackedTables !== undefined
+        if (!hasFrequency && !hasRetention && !hasTracked) {
+          throw new HttpError(400, 'Provide at least one of "frequency", "retention", or "trackedTables"')
+        }
+        const frequency = hasFrequency ? parseFrequency(input.frequency) : undefined
+        const retention = hasRetention ? parseRetention(input.retention) : undefined
+        const tracked = hasTracked ? parseTrackedTables(input.trackedTables) : undefined
+        if (tracked !== undefined) await checkTracked(database.source, tracked)
+        return [200, catalog.updateSettings(database.id, { frequency, retention, trackedTables: tracked })!]
+      },
     },
     {
       method: 'PUT',
@@ -148,22 +218,39 @@ export function createApp(config: AppConfig): { server: Server; close: () => voi
       method: 'POST',
       path: /^\/api\/databases\/([^/]+)\/snapshots$/,
       name: '/api/databases/{databaseId}/snapshots',
-      handler: async ({ params }) => {
+      handler: async ({ params }) => [201, await runSnapshot(params[0], 'manual')],
+    },
+    {
+      method: 'POST',
+      path: /^\/api\/databases\/([^/]+)\/simulate$/,
+      name: '/api/databases/{databaseId}/simulate',
+      handler: async ({ params, body }) => {
         const database = requireDatabase(params[0])
+        let periods: number
+        try {
+          periods = parseSimulatePeriods(requireObject(body).periods)
+        } catch (error) {
+          throw new HttpError(400, (error as Error).message)
+        }
         if (snapshotting.has(database.id)) throw new HttpError(409, 'A snapshot of this database is already running')
         snapshotting.add(database.id)
         const store = new SnapshotStore(storeFile(database.id))
         try {
-          const snapshot = await takeSnapshot(store, sourceFor(database.source), database.trackedTables, 'manual')
-          log(snapshot.status === 'complete' ? 'info' : 'warn', 'snapshot finished', {
-            database_id: database.id,
-            snapshot_number: snapshot.number,
-            status: snapshot.status,
-            rows: snapshot.rows,
-            duration_ms: snapshot.durationMs,
-            error_message: snapshot.error ?? undefined,
+          const result = await simulatePeriods({
+            store,
+            source: sourceFor(database.source),
+            trackedTables: database.trackedTables,
+            frequency: database.frequency,
+            retention: database.retention,
+            periods,
+            databaseId: database.id,
           })
-          return [201, snapshot]
+          log('info', 'time simulation finished', {
+            database_id: database.id,
+            periods: result.periods,
+            simulated_until: result.simulatedUntil,
+          })
+          return [200, result]
         } finally {
           store.close()
           snapshotting.delete(database.id)
@@ -193,9 +280,13 @@ export function createApp(config: AppConfig): { server: Server; close: () => voi
     void handle(routes, request, response)
   })
 
+  if ((config.scheduleIntervalMs ?? 0) > 0) scheduler.start()
+
   return {
     server,
+    scheduler,
     close: () => {
+      scheduler.stop()
       server.close()
       catalog.close()
     },
@@ -279,4 +370,20 @@ function parseTrackedTables(value: unknown): TrackedTables {
     Object.values(value).every((columns) => Array.isArray(columns) && columns.every((c) => typeof c === 'string'))
   if (!valid) throw new HttpError(400, '"trackedTables" must be null or an object of table name -> column names')
   return value as Record<string, string[]>
+}
+
+function parseFrequency(value: unknown, fallback?: SnapshotFrequency): SnapshotFrequency {
+  if (value === undefined && fallback !== undefined) return fallback
+  if (!isSnapshotFrequency(value)) {
+    throw new HttpError(400, '"frequency" must be one of daily, weekly, monthly, yearly')
+  }
+  return value
+}
+
+function parseRetention(value: unknown, fallback?: SnapshotRetention): SnapshotRetention {
+  if (value === undefined && fallback !== undefined) return fallback
+  if (!isSnapshotRetention(value)) {
+    throw new HttpError(400, '"retention" must be one of 3-months, 6-months, 1-year, 2-years, 5-years, forever')
+  }
+  return value
 }

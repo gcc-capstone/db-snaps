@@ -1,6 +1,7 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
-import { formatDate, frequencyLabels, type TrackedDatabase } from '../data/mockData'
+import { listSnapshots } from '../data/apiClient'
+import { formatDate, frequencyLabels, type Snapshot, type TrackedDatabase } from '../data/mockData'
 import { formatDateTime, getSnapshots } from '../data/snapshotData'
 import NotFound from './NotFound'
 
@@ -14,13 +15,80 @@ const filterLabels: Record<Filter, string> = {
 }
 
 const pageSize = 10
+const pollMs = 30_000
 
-function Snapshots({ databases }: { databases: TrackedDatabase[] }) {
+function Snapshots({
+  databases,
+  onUpdate,
+}: {
+  databases: TrackedDatabase[]
+  onUpdate: (database: TrackedDatabase) => void
+}) {
   const { databaseId } = useParams()
   const database = databases.find((d) => d.id === databaseId)
+  const databaseRef = useRef(database)
+  databaseRef.current = database
+  const onUpdateRef = useRef(onUpdate)
+  onUpdateRef.current = onUpdate
+
   const [filter, setFilter] = useState<Filter>('all')
   const [limit, setLimit] = useState(pageSize)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [loading, setLoading] = useState(Boolean(database?.backendId))
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  // Backend databases load real history (and poll so scheduled snapshots appear). Mock DBs stay generated.
+  useEffect(() => {
+    const backendId = database?.backendId
+    if (!backendId) {
+      setLoading(false)
+      setLoadError(null)
+      return
+    }
+
+    let cancelled = false
+
+    const applySnapshots = (snapshots: Snapshot[]) => {
+      const current = databaseRef.current
+      if (!current || current.backendId !== backendId) return
+      const latestComplete = snapshots.find((s) => s.status === 'complete')
+      const lastSnapshotAt = latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null
+      const unchanged =
+        current.snapshotCount === snapshots.length &&
+        current.lastSnapshotAt === lastSnapshotAt &&
+        (current.snapshots?.length ?? 0) === snapshots.length &&
+        current.snapshots?.every((s, i) => s.id === snapshots[i]?.id && s.status === snapshots[i]?.status)
+      if (unchanged) return
+      onUpdateRef.current({
+        ...current,
+        snapshots,
+        snapshotCount: snapshots.length,
+        lastSnapshotAt,
+      })
+    }
+
+    const refresh = async (showLoading: boolean) => {
+      if (showLoading) setLoading(true)
+      try {
+        const snapshots = await listSnapshots(backendId)
+        if (cancelled) return
+        setLoadError(null)
+        applySnapshots(snapshots)
+      } catch (error) {
+        if (cancelled) return
+        setLoadError((error as Error).message)
+      } finally {
+        if (!cancelled && showLoading) setLoading(false)
+      }
+    }
+
+    void refresh(true)
+    const timer = window.setInterval(() => void refresh(false), pollMs)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [database?.backendId])
 
   if (!database) return <NotFound />
 
@@ -67,7 +135,14 @@ function Snapshots({ databases }: { databases: TrackedDatabase[] }) {
           ))}
         </div>
 
-        {all.length === 0 ? (
+        {loadError && <p className="message message-error">{loadError}</p>}
+
+        {loading ? (
+          <div className="panel empty-state">
+            <h3>Loading snapshots…</h3>
+            <p className="muted">Fetching history from the Motus backend.</p>
+          </div>
+        ) : all.length === 0 ? (
           <div className="panel empty-state">
             <h3>No snapshots yet</h3>
             <p className="muted">Use Add Snapshot in the sidebar to capture the first one.</p>
