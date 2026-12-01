@@ -21,6 +21,18 @@ Development is performed from WSL/Linux.
 
 Changes are developed on focused branches and merged into protected `main` through pull requests.
 
+## Backend
+
+The backend is a Java 21 / Javalin app in `backend/`. It currently provides a Google Drive OAuth connection.
+
+```bash
+cd backend
+cp .env.example .env   # first time only, then fill in the Google OAuth credentials
+./gradlew run          # serves http://localhost:7070
+```
+
+Setup, testing, and teammate access steps are in `docs/google-drive-connection.md`.
+
 ## Engineering Conventions
 
 Project conventions are documented in:
