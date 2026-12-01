@@ -20,6 +20,11 @@ The use case that inspired the application is Grove City College's student datab
 
 Users can add new databases to their app using the connection string for the database. When adding a new database, users can select which tables and columns they want to be tracked. Once the app is connected to a database and configured, it will automatically take snapshots and analyze the changes that occurred. The app displays relevant statistics and visuals to help users understand what has changed. Users can select how often snapshots are taken, and which snapshots are included when computing statistics.
 
+> [!IMPORTANT]
+> **INSTRUCTOR COMMENT — ACTION REQUIRED**
+>
+> Seems like you should add something about AI assistance for creating custom analyses
+
 ---
 
 ## Representative Tasks
@@ -30,13 +35,28 @@ The following representative tasks describe common goals that users may desire t
 
 Dr. Wolfe logs onto the app to add the colleges' student database to his tracked databases. He enters the connection string for the database and connects. He decides which tables and columns he cares about and sets the snapshot frequency to one month. He logs off while the app completes its automated analysis.
 
+> [!IMPORTANT]
+> **INSTRUCTOR COMMENT — ACTION REQUIRED**
+>
+> Probably add that this gives the app read access to the db for auto connecting for later tasks
+
 ### Task 2 – Checking Computer Science Retention Rates (MVP)
 
 Dr. Wolfe opens the app and goes to check the Grove City College student database. He finds that 80% of students who started in computer science 4 years ago have switched majors. He also finds that 50% of those students switched to Business Analytics. He takes note of these stats so he can mention them in the next department meeting.
 
+> [!IMPORTANT]
+> **INSTRUCTOR COMMENT — ACTION REQUIRED**
+>
+> You need a task for creating the analysis -- one for the power user - one for the person who needs ai assistance --- this should be mvp
+
 ### Task 3 – Graph Generation (MVP)
 
 Dr. Wolfe clicks the "Graphs" tab in the app, where he can choose which graph to generate. He generates a graph that shows "CS Retention Rate Year Over Year". He sees that the CS Retention Rate had slowly decreased each year since 2020 until it spiked in 2025. The CS Department Professors hypothesize as to why the retention rate recently spiked.
+
+> [!IMPORTANT]
+> **INSTRUCTOR COMMENT — ACTION REQUIRED**
+>
+> I think instead of generate - use "view" - because we might auto-generate this stuff and we want to distinguish this task from one where you are creating the analysis for the first time
 
 ### Task 4 – Downloading a PDF
 
@@ -76,6 +96,13 @@ A tool that copies data from a database into a warehouse using change data captu
 ### Snowflake Time Travel
 
 A built in feature of Snowflake that lets you look at a table the way it was at some point in the past, even though the live table only shows what is there right now. This is the closest match to what our app does. Both let you see old versions of data that would otherwise only show "now." The big difference is that Time Travel only works if your data is already in Snowflake, while our app needs to give that same "look at the past" ability to whatever database our users already have, without making them switch. This matters because our users are people who already have a database and do not want to move it. Looking at Time Travel showed us that adding history on top of a normal, current only system is a solid idea, and it helped us think about how long to keep old data and how users should ask for it.
+
+
+> [!IMPORTANT]
+> **INSTRUCTOR COMMENT — ACTION REQUIRED**
+>
+> Please add numbered in-text citations (e.g., [1], [2]) throughout your Related Work section and use the corresponding numbers in your bibliography. Readers should be able to identify which sources support your claims.
+
 
 ---
 
