@@ -23,7 +23,7 @@ Changes are developed on focused branches and merged into protected `main` throu
 
 ## Backend
 
-The backend is a Java 21 / Javalin app in `backend/`. It currently provides a Google Drive OAuth connection.
+The backend is a Java 21 / Javalin app in `backend/`. It currently connects to a user's Google Drive and uploads a test file when Add Snapshot is clicked in the frontend.
 
 ```bash
 cd backend

@@ -6,8 +6,10 @@ import com.google.api.client.googleapis.auth.oauth2.GoogleAuthorizationCodeFlow;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.client.json.gson.GsonFactory;
 import com.google.api.client.util.store.MemoryDataStoreFactory;
+import com.google.api.services.drive.Drive;
 import com.google.api.services.drive.DriveScopes;
 import io.javalin.http.Context;
+import java.io.IOException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.List;
@@ -93,6 +95,17 @@ public class GoogleDriveAuth {
     private void status(Context ctx) throws Exception {
         Credential credential = flow.loadCredential(LOCAL_USER_ID);
         ctx.contentType("application/json").result("{\"connected\":" + (credential != null) + "}");
+    }
+
+    /** Returns a Drive API client for the connected user, or null if Drive is not connected. */
+    public Drive driveClient() throws IOException {
+        Credential credential = flow.loadCredential(LOCAL_USER_ID);
+        if (credential == null) {
+            return null;
+        }
+        return new Drive.Builder(flow.getTransport(), flow.getJsonFactory(), credential)
+                .setApplicationName("Motus")
+                .build();
     }
 
     private String newState() {
