@@ -4,4 +4,10 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  server: {
+    // In development, forward API calls to the Javalin backend so the browser sees one origin.
+    proxy: {
+      '/api': 'http://localhost:7070',
+    },
+  },
 })
