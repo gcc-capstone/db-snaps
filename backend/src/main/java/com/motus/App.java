@@ -1,5 +1,6 @@
 package com.motus;
 
+import com.motus.drive.DriveSnapshotStorage;
 import com.motus.drive.GoogleDriveAuth;
 import io.github.cdimascio.dotenv.Dotenv;
 import io.javalin.Javalin;
@@ -15,11 +16,14 @@ public class App {
                 required(env, "GOOGLE_CLIENT_SECRET"),
                 required(env, "GOOGLE_REDIRECT_URI"));
 
+        DriveSnapshotStorage snapshotStorage = new DriveSnapshotStorage(driveAuth);
+
         int port = Integer.parseInt(env.get("PORT", "7070"));
 
         Javalin.create(config -> {
             config.routes.get("/health", ctx -> ctx.result("ok"));
             driveAuth.registerRoutes(config.routes);
+            snapshotStorage.registerRoutes(config.routes);
         }).start(port);
     }
 
