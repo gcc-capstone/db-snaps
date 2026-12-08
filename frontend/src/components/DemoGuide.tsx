@@ -9,9 +9,9 @@ import {
   type FastForwardResult,
   type FastForwardUnit,
 } from '../data/apiClient'
-import type { TrackedDatabase } from '../data/mockData'
-import { formatDateTime } from '../data/snapshotData'
-
+import { demoPlan } from '../data/demoPlan'
+import { useDemoObserved, type DemoObserved } from '../data/demoProgress'
+import { frequencyLabels, retentionLabels, type TrackedDatabase, type TrackingMode } from '../data/mockData'
 // A floating helper for presentations. It is deliberately styled unlike the rest of the site: it lists the steps to
 // follow and, once a snapshot exists, lets the presenter move the demo clock forward to see how snapshots change.
 
@@ -29,12 +29,13 @@ type Saved = Position & { collapsed: boolean; width: number; height: number | nu
 type Edge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
 const edges: Edge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw']
 
-const storageKey = 'motus-demo-guide'
-const defaultWidth = 340
-const minWidth = 280
+// Bump the version when the default size changes, so saved layouts from the old size do not linger.
+const storageKey = 'motus-demo-guide-v2'
+const defaultWidth = 260
+const minWidth = 220
 const maxWidth = 760
-const minHeight = 200
-const headerHeight = 44
+const minHeight = 120
+const headerHeight = 32
 const edge = 8
 const keyboardStep = 16
 
@@ -82,7 +83,7 @@ function loadSaved(): Saved {
   }
   width = limitWidth(width)
   return {
-    ...clamp(position ?? { x: window.innerWidth - width - 24, y: 72 }, width),
+    ...clamp(position ?? { x: window.innerWidth - width - 16, y: 64 }, width),
     collapsed,
     width,
     height: height === null ? null : limitHeight(height),
@@ -97,10 +98,70 @@ function save(saved: Saved) {
   }
 }
 
-type Step = { title: string; detail: string; done: boolean }
+type Step = { title: string; detail: string; done: boolean; to?: string }
+
+// One line of the "enter this" checklist: what the plan wants, what the form has, and whether they agree.
+type Check = {
+  label: string
+  expected: string
+  actual: string
+  // "pending" is nothing entered yet; "wrong" is something entered that differs from the plan.
+  status: 'ok' | 'pending' | 'wrong'
+  copy?: string
+}
+
+const trackingLabels: Record<TrackingMode, string> = {
+  all: 'Track everything',
+  'on-demand': 'Track as needed',
+  custom: 'Custom selection',
+}
+
+function compare(label: string, expected: string, actual: string, copy?: string): Check {
+  const entered = actual.trim()
+  return { label, expected, actual: entered, status: entered === expected ? 'ok' : entered === '' ? 'pending' : 'wrong', copy }
+}
+
+// Checks the Add Database pages against the plan, or null when the current page is not one of them.
+function checksFor(path: string, observed: DemoObserved): { title: string; checks: Check[]; allOk: string; otherwise: string } | null {
+  if (path === '/databases/new' && observed.connect) {
+    const { name, connectionString, tested } = observed.connect
+    return {
+      title: 'Enter on this page',
+      checks: [
+        compare('Name', demoPlan.name, name, demoPlan.name),
+        compare('Connection', demoPlan.connectionString, connectionString, demoPlan.connectionString),
+        {
+          label: 'Test Connection',
+          expected: 'passes',
+          actual: tested ? 'passed' : '',
+          status: tested ? 'ok' : 'pending',
+        },
+      ],
+      allOk: 'All match. Press Create.',
+      otherwise: 'Username and password: leave blank.',
+    }
+  }
+  if (path === '/databases/new/tracking' && observed.tracking) {
+    const { mode, frequency, retention } = observed.tracking
+    return {
+      title: 'Choose on this page',
+      checks: [
+        compare('Track', trackingLabels[demoPlan.trackingMode], trackingLabels[mode]),
+        compare('How often', frequencyLabels[demoPlan.frequency], frequencyLabels[frequency]),
+        compare('Keep for', retentionLabels[demoPlan.retention], retentionLabels[retention]),
+      ],
+      allOk: 'All match. Press Create Database.',
+      otherwise: 'Change the marked values.',
+    }
+  }
+  return null
+}
+
+const checkMarks: Record<Check['status'], string> = { ok: '✓', pending: '·', wrong: '✗' }
 
 function DemoGuide({ databases, onReload }: DemoGuideProps) {
   const location = useLocation()
+  const observed = useDemoObserved()
   const [saved, setSaved] = useState(loadSaved)
   const [viewportHeight, setViewportHeight] = useState(window.innerHeight)
   const drag = useRef<{ dx: number; dy: number } | null>(null)
@@ -158,26 +219,28 @@ function DemoGuide({ databases, onReload }: DemoGuideProps) {
   const steps: Step[] = [
     {
       title: 'Connect a database',
-      detail: 'Home → Add Database. Use a demo connection string below, then Test Connection and Create.',
+      detail: 'The guide checks what you enter.',
       done: backendDatabases.length > 0,
+      to: '/databases/new',
     },
     {
-      title: 'Choose what to track and how often',
-      detail: 'Step 2 of the wizard: pick the tables, a snapshot frequency and how long to keep snapshots. This also takes the first snapshot.',
+      title: 'Set tracking and schedule',
+      detail: 'This takes the first snapshot.',
       done: hasSnapshot,
     },
     {
       title: 'Fast-forward time',
-      detail: 'Unlocked once a snapshot exists. Enter an amount of time below to see scheduled snapshots pile up.',
+      detail: 'Enter an amount below and press Go.',
       done: selected?.simulatedNow != null,
     },
     {
       title: 'Observe the changes',
-      detail: 'View Snapshots to compare row counts, or add an analysis that groups by snapshot_number.',
+      detail: 'View Snapshots, or add an analysis grouped by snapshot_number.',
       done: false,
     },
   ]
   const currentStep = steps.findIndex((step) => !step.done)
+  const guidance = checksFor(location.pathname.replace(/\/$/, ''), observed)
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest('button')) return
@@ -352,7 +415,6 @@ function DemoGuide({ databases, onReload }: DemoGuideProps) {
         title="Drag to move, or focus and use the arrow keys. Drag an edge to resize, or hold Shift with the arrow keys."
       >
         <span className="demo-guide-badge">Demo guide</span>
-        {!collapsed && <span className="demo-guide-note">Not part of the site</span>}
         <button
           type="button"
           className="demo-guide-toggle"
@@ -367,145 +429,165 @@ function DemoGuide({ databases, onReload }: DemoGuideProps) {
       {!collapsed && (
         <div className="demo-guide-body" style={panelHeight === undefined ? { maxHeight: bodyMaxHeight } : undefined}>
           <ol className="demo-guide-steps">
-            {steps.map((step, index) => (
-              <li
-                key={step.title}
-                className={step.done ? 'demo-guide-step demo-guide-step-done' : index === currentStep ? 'demo-guide-step demo-guide-step-current' : 'demo-guide-step'}
-              >
-                <strong>{step.title}</strong>
-                <span>{step.detail}</span>
-              </li>
-            ))}
+            {steps.map((step, index) => {
+              const current = index === currentStep
+              const state = step.done ? ' demo-guide-step-done' : current ? ' demo-guide-step-current' : ''
+              return (
+                <li key={step.title} className={`demo-guide-step${state}`}>
+                  <strong>{step.title}</strong>
+                  {current && (
+                    <span>
+                      {step.detail}
+                      {step.to && location.pathname !== step.to && (
+                        <>
+                          {' '}
+                          <Link to={step.to}>Open it →</Link>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </li>
+              )
+            })}
           </ol>
 
-          <section className="demo-guide-section">
-            <h2>Demo connection strings</h2>
+          {guidance && (
+            <div className="demo-guide-checks" aria-live="polite">
+              <p className="demo-guide-checks-title">{guidance.title}</p>
+              <ul>
+                {guidance.checks.map((check) => (
+                  <li key={check.label} className={`demo-guide-check demo-guide-check-${check.status}`}>
+                    <span className="demo-guide-check-mark" aria-label={check.status === 'ok' ? 'matches' : check.status === 'wrong' ? 'does not match' : 'not done yet'}>
+                      {checkMarks[check.status]}
+                    </span>
+                    <div>
+                      <span>{check.label}</span> <code>{check.expected}</code>
+                      {check.status === 'wrong' && <em>you have: {check.actual}</em>}
+                    </div>
+                    {check.copy && check.status !== 'ok' && (
+                      <button type="button" className="demo-guide-button" onClick={() => void copy(check.copy!)}>
+                        {copied === check.copy ? 'Copied' : 'Copy'}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <p className="demo-guide-checks-note">
+                {guidance.checks.every((check) => check.status === 'ok') ? guidance.allOk : guidance.otherwise}
+              </p>
+            </div>
+          )}
+
+          <details
+            className="demo-guide-details"
+            key={backendDatabases.length === 0 ? 'open' : 'closed'}
+            open={backendDatabases.length === 0}
+            hidden={guidance !== null}
+          >
+            <summary>Connection strings</summary>
             <ul className="demo-guide-connections">
               {demoConnections.map((connection) => (
-                <li key={connection.connectionString}>
-                  <div>
-                    <strong>{connection.name}</strong>
-                    <code>{connection.connectionString}</code>
-                    <span>{connection.description}</span>
-                  </div>
+                <li key={connection.connectionString} title={connection.description}>
+                  <code>{connection.connectionString}</code>
                   <button type="button" className="demo-guide-button" onClick={() => void copy(connection.connectionString)}>
                     {copied === connection.connectionString ? 'Copied' : 'Copy'}
                   </button>
                 </li>
               ))}
             </ul>
-            <p className="demo-guide-hint">
-              No username or password needed. <Link to="/databases/new">Add Database</Link>
-            </p>
-          </section>
+          </details>
 
-          <section className="demo-guide-section">
-            <h2>Fast-forward time</h2>
-
-            {backendDatabases.length === 0 ? (
-              <p className="demo-guide-locked">Locked. Connect a database first.</p>
-            ) : (
-              <>
-                {backendDatabases.length > 1 && !routeDatabase ? (
-                  <label className="demo-guide-field">
-                    <span>Database</span>
-                    <select value={selected?.id ?? ''} onChange={(e) => { setPickedId(e.target.value); clearMessages(); setConfirmReset(false) }}>
-                      {backendDatabases.map((d) => (
-                        <option key={d.id} value={d.id}>{d.name}</option>
-                      ))}
-                    </select>
-                  </label>
-                ) : (
-                  <p className="demo-guide-target">
-                    Database: <strong>{selected?.name}</strong>
-                  </p>
-                )}
-
-                <p className="demo-guide-clock">
-                  Demo clock:{' '}
-                  <strong>{selected?.simulatedNow ? `${formatDateTime(selected.simulatedNow)} UTC` : 'real time (not fast-forwarded)'}</strong>
-                </p>
-
-                {!hasSnapshot ? (
-                  <p className="demo-guide-locked">Locked until this database has a complete snapshot.</p>
-                ) : (
-                  <form className="demo-guide-form" onSubmit={(event) => void handleFastForward(event)} noValidate>
-                    <div className="demo-guide-inline">
-                      <label className="demo-guide-field demo-guide-amount">
-                        <span>Amount</span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          max={maxFastForwardAmount[unit]}
-                          step={1}
-                          value={amount}
-                          onChange={(e) => setAmount(e.target.value)}
-                          aria-invalid={amountError !== null}
-                          disabled={busy !== null}
-                        />
-                      </label>
-                      <label className="demo-guide-field">
-                        <span>Unit</span>
-                        <select value={unit} onChange={(e) => setUnit(e.target.value as FastForwardUnit)} disabled={busy !== null}>
-                          {fastForwardUnits.map((u) => (
-                            <option key={u} value={u}>{u}</option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
-                    {amountError && <p className="demo-guide-error" role="alert">{amountError}</p>}
-                    <button type="submit" className="demo-guide-button demo-guide-primary" disabled={amountError !== null || busy !== null}>
-                      {busy === 'forward' ? 'Fast-forwarding…' : 'Fast-forward'}
-                    </button>
-                    <p className="demo-guide-hint">
-                      Snapshots are taken at your chosen frequency, up to 1,000 per jump. Older ones are removed per your retention setting.
-                    </p>
-                  </form>
-                )}
-
-                {result && (
-                  <div className="demo-guide-result" role="status">
-                    <p>
-                      {result.created === 0
-                        ? 'No snapshot was due in that time, so only the clock moved.'
-                        : `Took ${result.created.toLocaleString()} snapshot${result.created === 1 ? '' : 's'}.`}{' '}
-                      Demo clock is now {formatDateTime(result.simulatedNow)} UTC.
-                    </p>
-                    {result.limited && (
-                      <p className="demo-guide-warning">
-                        Stopped at the limit of 1,000 snapshots per jump, before reaching the full {result.amount.toLocaleString()} {result.unit}. Fast-forward again to keep going.
-                      </p>
-                    )}
-                    {result.failure && <p className="demo-guide-error">A snapshot failed and the jump stopped early. {result.failure}</p>}
-                  </div>
-                )}
-                {notice && <p className="demo-guide-result" role="status">{notice}</p>}
-                {error && <p className="demo-guide-error" role="alert">{error}</p>}
-
-                <div className="demo-guide-reset">
-                  {confirmReset ? (
-                    <>
-                      <p className="demo-guide-hint">Delete every snapshot created by fast-forwarding? The first real snapshot stays.</p>
-                      <div className="demo-guide-inline">
-                        <button type="button" className="demo-guide-button demo-guide-danger" onClick={() => void handleReset()} disabled={busy !== null}>
-                          Yes, reset
-                        </button>
-                        <button type="button" className="demo-guide-button" onClick={() => setConfirmReset(false)} disabled={busy !== null}>
-                          Cancel
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <button type="button" className="demo-guide-button" onClick={() => setConfirmReset(true)} disabled={busy !== null}>
-                      {busy === 'reset' ? 'Resetting…' : 'Reset demo data'}
-                    </button>
-                  )}
-                </div>
-              </>
+          <div className="demo-guide-section">
+            {backendDatabases.length > 1 && !routeDatabase && (
+              <select
+                aria-label="Database"
+                value={selected?.id ?? ''}
+                onChange={(e) => {
+                  setPickedId(e.target.value)
+                  clearMessages()
+                  setConfirmReset(false)
+                }}
+              >
+                {backendDatabases.map((d) => (
+                  <option key={d.id} value={d.id}>{d.name}</option>
+                ))}
+              </select>
             )}
-          </section>
-        </div>
+
+            {selected && (
+              <p className="demo-guide-clock">
+                Clock: <strong>{selected.simulatedNow ? `${selected.simulatedNow.slice(0, 10)} UTC` : 'real time'}</strong>
+              </p>
+            )}
+
+            {!hasSnapshot ? (
+              <p className="demo-guide-locked">Fast-forward unlocks once a snapshot exists.</p>
+            ) : (
+              <form className="demo-guide-form" onSubmit={(event) => void handleFastForward(event)} noValidate>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={maxFastForwardAmount[unit]}
+                  step={1}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  aria-label="Amount of time to fast-forward"
+                  aria-invalid={amountError !== null}
+                  disabled={busy !== null}
+                />
+                <select value={unit} onChange={(e) => setUnit(e.target.value as FastForwardUnit)} aria-label="Unit" disabled={busy !== null}>
+                  {fastForwardUnits.map((u) => (
+                    <option key={u} value={u}>{u}</option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  className="demo-guide-button demo-guide-primary"
+                  disabled={amountError !== null || busy !== null}
+                  title="Takes the scheduled snapshots in between, up to 1,000 per jump"
+                >
+                  {busy === 'forward' ? '…' : 'Go'}
+                </button>
+              </form>
+            )}
+            {hasSnapshot && amountError && <p className="demo-guide-error" role="alert">{amountError}</p>}
+
+            {result && (
+              <div className="demo-guide-result" role="status">
+                <p>
+                  {result.created === 0 ? 'No snapshot was due; clock moved.' : `+${result.created.toLocaleString()} snapshot${result.created === 1 ? '' : 's'}.`}{' '}
+                  Clock: {result.simulatedNow.slice(0, 10)}.
+                </p>
+                {result.limited && (
+                  <p className="demo-guide-warning">Hit the 1,000-snapshot limit. Go again to continue.</p>
+                )}
+                {result.failure && <p className="demo-guide-error">A snapshot failed; stopped early. {result.failure}</p>}
+              </div>
+            )}
+            {notice && <p className="demo-guide-result" role="status">{notice}</p>}
+            {error && <p className="demo-guide-error" role="alert">{error}</p>}
+
+            {selected && (
+              <div className="demo-guide-reset">
+                {confirmReset ? (
+                  <>
+                    <span>Delete fast-forwarded snapshots?</span>
+                    <button type="button" className="demo-guide-link demo-guide-link-danger" onClick={() => void handleReset()} disabled={busy !== null}>
+                      Yes
+                    </button>
+                    <button type="button" className="demo-guide-link" onClick={() => setConfirmReset(false)} disabled={busy !== null}>
+                      No
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="demo-guide-link" onClick={() => setConfirmReset(true)} disabled={busy !== null}>
+                    {busy === 'reset' ? 'Resetting…' : 'Reset demo data'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>        </div>
       )}
     </aside>
   )

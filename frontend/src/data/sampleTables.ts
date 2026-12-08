@@ -11,6 +11,8 @@ export type TablePreview = {
   totalRows: number
   // Column used to match records between snapshots; always tracked.
   primaryKey: string
+  // Every column of the key when it has more than one (the pickers only use the first). Absent for sample tables.
+  primaryKeys?: string[]
   columns: TableColumn[]
   rows: Record<string, string | number | null>[]
 }

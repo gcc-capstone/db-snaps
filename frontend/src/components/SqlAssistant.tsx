@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { demoReply } from '../data/demoData'
 
-type Message = { id: number; role: 'user' | 'assistant'; text: string; sql?: string }
+type Message = { id: number; role: 'user' | 'assistant'; text: string; sql?: string; title?: string }
 
 // Prototype only: for the presentation every reply is the hard-wired demoReply (demoData.ts), not a real AI.
 // Switch back to generateReply in sqlTools.ts for the canned replies that react to what is typed.
 // Not a <form>: it sits inside the query form, so Enter is handled manually.
-function SqlAssistant({ onUseQuery }: { onUseQuery: (sql: string) => void }) {
+function SqlAssistant({ onUseQuery }: { onUseQuery: (sql: string, title?: string) => void }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
   const [thinking, setThinking] = useState(false)
@@ -57,7 +57,7 @@ function SqlAssistant({ onUseQuery }: { onUseQuery: (sql: string) => void }) {
                     className={usedId === message.id ? 'btn btn-secondary btn-sm' : 'btn btn-primary btn-sm'}
                     onClick={() => {
                       setUsedId(message.id)
-                      onUseQuery(message.sql!)
+                      onUseQuery(message.sql!, message.title)
                     }}
                   >
                     {usedId === message.id ? '✓ Added to editor' : 'Use this query'}

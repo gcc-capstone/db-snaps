@@ -1,14 +1,15 @@
 // Calls the Motus backend (backend/, proxied at /api by Vite). Demo Google Drive databases are stored in
 // SQLite and reloaded on refresh via loadBackendDatabases(); other databases stay on mockData.ts.
 
+import { demoPlan } from './demoPlan'
 import { createDatabase, type Analysis, type DataPoint, type DatabaseDraft, type Snapshot, type SnapshotFrequency, type SnapshotRetention, type SnapshotSettings, type TrackedDatabase, type TrackingMode } from './mockData'
 import { allColumns, type TablePreview, type TrackedTables } from './sampleTables'
 
 // Connection strings for the demo folders in backend/sample-data, listed in the Demo Guide.
 export const demoConnections = [
   {
-    name: 'Demo Students',
-    connectionString: 'gdrive://motus-demo/students',
+    name: demoPlan.name,
+    connectionString: demoPlan.connectionString,
     description: 'A college: students, faculty and major_changes tables.',
   },
   {
@@ -59,7 +60,7 @@ const backendDown = 'Could not reach the Motus backend. Start it with "npm start
 
 // The pickers match records by one key column, so a composite key shows only its first column.
 function toTablePreview(table: BackendTable): TablePreview {
-  return { ...table, primaryKey: table.primaryKey[0] }
+  return { ...table, primaryKey: table.primaryKey[0], primaryKeys: table.primaryKey }
 }
 
 function toSnapshot(snapshot: BackendSnapshot): Snapshot {
@@ -196,6 +197,23 @@ export async function saveTrackedTables(database: TrackedDatabase, settings: Sna
 export async function listSnapshots(backendId: string): Promise<Snapshot[]> {
   const snapshots = await request<BackendSnapshot[]>('GET', `/databases/${backendId}/snapshots`)
   return snapshots.map(toSnapshot)
+}
+
+export type SnapshotTablePage = {
+  columns: string[]
+  rows: (string | number | null)[][]
+  total: number
+}
+
+// One page of a table's rows exactly as they were in the snapshot.
+export function getSnapshotTable(backendId: string, snapshotNumber: number, table: string, limit: number, offset: number): Promise<SnapshotTablePage> {
+  const query = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  return request<SnapshotTablePage>('GET', `/databases/${backendId}/snapshots/${snapshotNumber}/tables/${encodeURIComponent(table)}?${query}`)
+}
+
+// Permanently removes one snapshot and its rows.
+export async function deleteSnapshot(backendId: string, snapshotNumber: number): Promise<void> {
+  await request('DELETE', `/databases/${backendId}/snapshots/${snapshotNumber}`)
 }
 
 export async function takeSnapshot(backendId: string): Promise<Snapshot> {

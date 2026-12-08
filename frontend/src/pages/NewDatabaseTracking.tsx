@@ -5,6 +5,7 @@ import DiscardSetupButton from '../components/DiscardSetupButton'
 import SnapshotTimingFields from '../components/SnapshotTimingFields'
 import TrackingModeOptions from '../components/TrackingModeOptions'
 import { createTrackedDatabase } from '../data/apiClient'
+import { useReportTracking } from '../data/demoProgress'
 import {
   trackedTablesFor,
   type NewDatabaseState,
@@ -23,6 +24,8 @@ function NewDatabaseTracking({ onCreate }: DatabaseActions) {
   const [retention, setRetention] = useState<SnapshotRetention>(draft?.retention ?? 'forever')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useReportTracking(mode, frequency, retention)
 
   if (!draft) return <Navigate to="/databases/new" replace />
 

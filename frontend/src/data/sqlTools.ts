@@ -4,7 +4,8 @@ import { sampleTables, type TablePreview, type TrackedTables } from './sampleTab
 
 export type SqlValidation = { ok: true } | { ok: false; error: string }
 
-export type AssistantReply = { text: string; sql?: string }
+// `title` is the name the assistant suggests for the analysis the query makes.
+export type AssistantReply = { text: string; sql?: string; title?: string }
 
 // Added by Motus to every snapshotted row so queries can compare snapshots. It is not in the source database.
 export const snapshotColumn = 'snapshot_year'

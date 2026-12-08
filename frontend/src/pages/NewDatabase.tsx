@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { isDriveConnection, testConnection as testDriveConnection } from '../data/apiClient'
+import { useReportConnect } from '../data/demoProgress'
 import type { DatabaseDraft } from '../data/mockData'
 import type { TablePreview } from '../data/sampleTables'
 
@@ -36,6 +37,8 @@ function NewDatabase() {
   const [password, setPassword] = useState('')
   const [testResult, setTestResult] = useState<TestResult | null>(null)
   const [testing, setTesting] = useState(false)
+  useReportConnect(name, connectionString, testResult?.ok === true)
+
   const missing = [
     name.trim() === '' && 'database name',
     connectionString.trim() === '' && 'connection string',

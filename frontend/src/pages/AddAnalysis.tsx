@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { DatabaseActions } from '../App'
 import SchemaBrowser from '../components/SchemaBrowser'
 import SqlAssistant from '../components/SqlAssistant'
+import SuggestedAnalyses from '../components/SuggestedAnalyses'
 import { runQuery, saveTrackedTables, toPoints } from '../data/apiClient'
+import { maxTitleLength, suggestTitle } from '../data/analysisNames'
 import { customSqlType, sampleAnalysis, type DataPoint } from '../data/mockData'
 import { findReferencedColumns, validateSql, type SqlValidation } from '../data/sqlTools'
 import { mergeTracked, sampleTables, type TrackedTables } from '../data/sampleTables'
@@ -23,6 +25,10 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
   const navigate = useNavigate()
   const database = databases.find((d) => d.id === databaseId)
   const [title, setTitle] = useState('')
+  // True once the user has typed their own name, so suggestions stop replacing it.
+  const [customName, setCustomName] = useState(false)
+  const customNameRef = useRef(customName)
+  customNameRef.current = customName
   const [query, setQuery] = useState('')
   // The query text that was tested, so editing the query invalidates the earlier result.
   // Backend databases also keep the points the query returned.
@@ -44,17 +50,25 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
   const newColumns: TrackedTables =
     onDemand && passed ? untracked(findReferencedColumns(trimmedQuery, tables), database.trackedTables) : {}
 
+  // Puts a suggested name in the field unless the user has chosen their own.
+  const autofillTitle = (suggestion: string) => {
+    if (suggestion && !customNameRef.current) setTitle(suggestion)
+  }
+
   // Backend databases run the query against their snapshots; mock databases only get the fake checks.
   const handleTest = async () => {
     const backendId = database.backendId
     if (!backendId) {
-      setTested({ query: trimmedQuery, result: validateSql(trimmedQuery) })
+      const result = validateSql(trimmedQuery)
+      setTested({ query: trimmedQuery, result })
+      if (result.ok) autofillTitle(suggestTitle(trimmedQuery))
       return
     }
     setTesting(true)
     try {
       const points = toPoints(await runQuery(backendId, trimmedQuery))
       setTested({ query: trimmedQuery, result: { ok: true }, points })
+      autofillTitle(suggestTitle(trimmedQuery))
     } catch (caught) {
       setTested({ query: trimmedQuery, result: { ok: false, error: (caught as Error).message } })
     } finally {
@@ -72,9 +86,10 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
   }
 
   // Called by the assistant: put its query in the editor and focus it.
-  const handleUseQuery = (sql: string) => {
+  const handleUseQuery = (sql: string, assistantTitle?: string) => {
     setQuery(sql)
     setTested(null)
+    autofillTitle(assistantTitle ?? suggestTitle(sql))
     openEditor()
   }
 
@@ -104,7 +119,7 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
       points: database.backendId ? (tested?.points ?? []) : samplePoints,
       // Queries that work out a percentage (as the assistant writes them) show their values as percents.
       unit: /100\.0\s*\*/.test(trimmedQuery) ? ('%' as const) : customSqlType.unit,
-      title: title.trim() || 'Custom Query',
+      title: (title.trim() || suggestTitle(trimmedQuery) || 'Custom Query').slice(0, maxTitleLength),
       query: trimmedQuery,
     }
     const trackedTables = onDemand ? mergeTracked(database.trackedTables, newColumns, tables) : database.trackedTables
@@ -132,6 +147,13 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
       <div className="stack">
         <form className="panel form form-compact" onSubmit={handleCreate}>
           <SqlAssistant onUseQuery={handleUseQuery} />
+
+          <SuggestedAnalyses
+            tables={tables}
+            trackedTables={database.trackedTables}
+            trackingMode={database.trackingMode}
+            onUseQuery={handleUseQuery}
+          />
 
           {!showEditor && (
             <p className="editor-toggle">
@@ -204,10 +226,37 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
                 />
               </div>
 
-              <label className="field">
-                <span className="field-label">Card title (optional)</span>
-                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Custom Query" />
-              </label>
+              <div className="field">
+                <label htmlFor="analysis-name" className="field-label">Analysis name</label>
+                <div className="row">
+                  <input
+                    id="analysis-name"
+                    value={title}
+                    maxLength={maxTitleLength}
+                    onChange={(e) => {
+                      setTitle(e.target.value)
+                      setCustomName(e.target.value.trim() !== '')
+                    }}
+                    placeholder="Computer Science Retention Rate"
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => {
+                      setTitle(suggestTitle(trimmedQuery))
+                      setCustomName(false)
+                    }}
+                    disabled={!trimmedQuery}
+                  >
+                    Suggest a name
+                  </button>
+                </div>
+                <span className="muted small">
+                  {title && !customName
+                    ? 'Suggested from your query. Edit it to use your own name; you can rename it later.'
+                    : 'Shown on the dashboard and in the sidebar. You can rename it later.'}
+                </span>
+              </div>
             </>
           )}
 

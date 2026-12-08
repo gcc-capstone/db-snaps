@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
-import { listSnapshots } from '../data/apiClient'
+import SnapshotDataViewer from '../components/SnapshotDataViewer'
+import { deleteSnapshot, listSnapshots, refreshAnalyses } from '../data/apiClient'
 import { formatDate, frequencyLabels, type Snapshot, type TrackedDatabase } from '../data/mockData'
 import { formatDateTime, getSnapshots } from '../data/snapshotData'
 import NotFound from './NotFound'
@@ -36,6 +37,11 @@ function Snapshots({
   const [openId, setOpenId] = useState<string | null>(null)
   const [loading, setLoading] = useState(Boolean(database?.backendId))
   const [loadError, setLoadError] = useState<string | null>(null)
+  // Backend databases only: the table whose stored rows are open, and the snapshot waiting on a delete confirmation.
+  const [viewing, setViewing] = useState<{ number: number; table: string } | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
 
   // Backend databases load real history (and poll so scheduled snapshots appear). Mock DBs stay generated.
   useEffect(() => {
@@ -106,6 +112,34 @@ function Snapshots({
     { label: 'Latest', value: latest ? formatDate(latest.takenAt) : '—' },
     { label: 'Latest size', value: latest ? `${latest.sizeMb} MB` : '—' },
   ]
+
+  // Removes one snapshot, then reloads the list and the analyses that were drawn from it.
+  const handleDelete = async (snapshot: Snapshot) => {
+    const backendId = database.backendId
+    if (!backendId || deleting) return
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteSnapshot(backendId, snapshot.number)
+      const snapshots = await listSnapshots(backendId)
+      const latestComplete = snapshots.find((s) => s.status === 'complete')
+      const analyses = await refreshAnalyses(backendId, database.analyses)
+      onUpdate({
+        ...database,
+        analyses,
+        snapshots,
+        snapshotCount: snapshots.length,
+        lastSnapshotAt: latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null,
+      })
+      setOpenId(null)
+      setViewing(null)
+      setConfirmDelete(null)
+    } catch (error) {
+      setDeleteError((error as Error).message)
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   // Row counts of the previous successful snapshot, to show what changed.
   const previousRows = (index: number) => {
@@ -207,7 +241,12 @@ function Snapshots({
                               type="button"
                               className="link-button"
                               aria-expanded={open}
-                              onClick={() => setOpenId(open ? null : snapshot.id)}
+                              onClick={() => {
+                                setOpenId(open ? null : snapshot.id)
+                                setViewing(null)
+                                setConfirmDelete(null)
+                                setDeleteError(null)
+                              }}
                             >
                               {open ? 'Hide' : 'Details'}
                             </button>
@@ -227,12 +266,14 @@ function Snapshots({
                                       <th>Table</th>
                                       <th className="num">Rows</th>
                                       <th className="num">Change since previous</th>
+                                      {database.backendId && <th><span className="visually-hidden">Data</span></th>}
                                     </tr>
                                   </thead>
                                   <tbody>
                                     {snapshot.tables.map((t) => {
                                       const prior = before?.get(t.table)
                                       const delta = prior === undefined ? null : t.rows - prior
+                                      const viewed = viewing?.number === snapshot.number && viewing.table === t.table
                                       return (
                                         <tr key={t.table}>
                                           <td className="mono">{t.table}</td>
@@ -240,13 +281,66 @@ function Snapshots({
                                           <td className="num mono">
                                             {delta === null ? '—' : `${delta > 0 ? '+' : ''}${delta.toLocaleString()}`}
                                           </td>
+                                          {database.backendId && (
+                                            <td className="num">
+                                              <button
+                                                type="button"
+                                                className="link-button"
+                                                aria-expanded={viewed}
+                                                onClick={() => setViewing(viewed ? null : { number: snapshot.number, table: t.table })}
+                                              >
+                                                {viewed ? 'Hide data' : 'View data'}
+                                              </button>
+                                            </td>
+                                          )}
                                         </tr>
                                       )
                                     })}
                                   </tbody>
                                 </table>
                               )}
-                            </td>
+
+                              {database.backendId && viewing?.number === snapshot.number && (
+                                <SnapshotDataViewer
+                                  key={`${viewing.number}:${viewing.table}`}
+                                  backendId={database.backendId}
+                                  snapshotNumber={viewing.number}
+                                  table={viewing.table}
+                                  onClose={() => setViewing(null)}
+                                />
+                              )}
+
+                              {database.backendId && (
+                                <div className="snapshot-actions">
+                                  {confirmDelete === snapshot.number ? (
+                                    <>
+                                      <p className="small">
+                                        Delete snapshot #{snapshot.number}? It disappears from every analysis and cannot be undone.
+                                      </p>
+                                      <button type="button" className="btn btn-danger btn-sm" onClick={() => void handleDelete(snapshot)} disabled={deleting}>
+                                        {deleting ? 'Deleting…' : 'Delete'}
+                                      </button>
+                                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setConfirmDelete(null)} disabled={deleting}>
+                                        Cancel
+                                      </button>
+                                    </>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary btn-sm"
+                                      onClick={() => {
+                                        setConfirmDelete(snapshot.number)
+                                        setDeleteError(null)
+                                      }}
+                                    >
+                                      Delete snapshot
+                                    </button>
+                                  )}
+                                  {deleteError && confirmDelete === snapshot.number && (
+                                    <p className="message message-error" role="alert">{deleteError}</p>
+                                  )}
+                                </div>
+                              )}                            </td>
                           </tr>
                         )}
                       </Fragment>

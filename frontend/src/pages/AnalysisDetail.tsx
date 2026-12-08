@@ -1,16 +1,33 @@
+import { useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
 import LineChart from '../components/LineChart'
+import { maxTitleLength, suggestTitle } from '../data/analysisNames'
 import { analysisTypes, formatValue, frequencyLabels, type TrackedDatabase } from '../data/mockData'
 import NotFound from './NotFound'
 
-function AnalysisDetail({ databases }: { databases: TrackedDatabase[] }) {
+function AnalysisDetail({ databases, onUpdate }: { databases: TrackedDatabase[]; onUpdate: (database: TrackedDatabase) => void }) {
   const { databaseId, analysisId } = useParams()
   const database = databases.find((d) => d.id === databaseId)
   const analysis = database?.analyses.find((a) => a.id === analysisId)
+  // The name is edited in place; draft is null while it is just displayed.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [nameError, setNameError] = useState<string | null>(null)
 
   if (!database || !analysis) return <NotFound />
 
   const type = analysisTypes.find((t) => t.id === analysis.typeId)
+
+  const saveName = (event: FormEvent) => {
+    event.preventDefault()
+    const name = (draft ?? '').trim()
+    if (name === '') {
+      setNameError('Enter a name.')
+      return
+    }
+    onUpdate({ ...database, analyses: database.analyses.map((a) => (a.id === analysis.id ? { ...a, title: name } : a)) })
+    setDraft(null)
+    setNameError(null)
+  }
   const values = analysis.points.map((p) => p.value)
   const summary = [
     { label: 'Latest', value: values[values.length - 1] },
@@ -23,7 +40,46 @@ function AnalysisDetail({ databases }: { databases: TrackedDatabase[] }) {
       <div className="page-header">
         <div>
           <p className="eyebrow">{type?.name}</p>
-          <h1>{analysis.title}</h1>
+          {draft === null ? (
+            <div className="title-row">
+              <h1>{analysis.title}</h1>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={() => {
+                  setDraft(analysis.title)
+                  setNameError(null)
+                }}
+              >
+                Rename
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={saveName} className="rename-form">
+              <label htmlFor="rename-analysis" className="visually-hidden">Analysis name</label>
+              <div className="row">
+                <input
+                  id="rename-analysis"
+                  value={draft}
+                  maxLength={maxTitleLength}
+                  onChange={(e) => setDraft(e.target.value)}
+                  autoFocus
+                />
+                <button type="submit" className="btn btn-primary btn-sm">Save</button>
+                {analysis.query && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => setDraft(suggestTitle(analysis.query!) || draft)}
+                  >
+                    Suggest a name
+                  </button>
+                )}
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setDraft(null)}>Cancel</button>
+              </div>
+              {nameError && <p className="message message-error" role="alert">{nameError}</p>}
+            </form>
+          )}
         </div>
       </div>
       {type && <p className="muted">{type.description}</p>}
