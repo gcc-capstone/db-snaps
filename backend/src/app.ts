@@ -47,7 +47,7 @@ class HttpError extends Error {
   }
 }
 
-type Context = { params: string[]; body: unknown }
+type Context = { params: string[]; body: unknown; query: URLSearchParams }
 type Handler = (context: Context) => Promise<[number, unknown]> | [number, unknown]
 type Route = { method: string; path: RegExp; name: string; handler: Handler }
 
@@ -302,6 +302,50 @@ export function createApp(config: AppConfig): {
       handler: async ({ params }) => [201, await runSnapshot(params[0], 'manual')],
     },
     {
+      method: 'GET',
+      path: /^\/api\/databases\/([^/]+)\/snapshots\/(\d+)\/tables\/([^/]+)$/,
+      name: '/api/databases/{databaseId}/snapshots/{number}/tables/{table}',
+      handler: ({ params, query }) => {
+        const database = requireDatabase(params[0])
+        const number = parseSnapshotNumber(params[1])
+        const limit = parseCount(query.get('limit'), 'limit', defaultPageSize, 1, maxPageSize)
+        const offset = parseCount(query.get('offset'), 'offset', 0, 0, maxOffset)
+        if (!existsSync(storeFile(database.id))) throw new HttpError(404, `Snapshot ${number} not found`)
+        const store = new SnapshotStore(storeFile(database.id))
+        try {
+          const snapshot = store.getSnapshotByNumber(number)
+          if (!snapshot) throw new HttpError(404, `Snapshot ${number} not found`)
+          const page = store.readSnapshotTable(snapshot.id, params[2], limit, offset)
+          if (!page) throw new HttpError(404, `Snapshot ${number} has no table "${params[2]}"`)
+          return [200, { table: params[2], limit, offset, ...page }]
+        } finally {
+          store.close()
+        }
+      },
+    },
+    {
+      method: 'DELETE',
+      path: /^\/api\/databases\/([^/]+)\/snapshots\/(\d+)$/,
+      name: '/api/databases/{databaseId}/snapshots/{number}',
+      handler: async ({ params }) => {
+        const database = requireDatabase(params[0])
+        const number = parseSnapshotNumber(params[1])
+        return withSnapshotLock(database.id, async () => {
+          if (!existsSync(storeFile(database.id))) throw new HttpError(404, `Snapshot ${number} not found`)
+          const store = new SnapshotStore(storeFile(database.id))
+          try {
+            const outcome = store.deleteSnapshot(number)
+            if (outcome === 'missing') throw new HttpError(404, `Snapshot ${number} not found`)
+            if (outcome === 'running') throw new HttpError(409, `Snapshot ${number} is still running`)
+          } finally {
+            store.close()
+          }
+          log('info', 'snapshot deleted', { database_id: database.id, snapshot_number: number })
+          return [200, { number, deleted: true }] as [number, unknown]
+        })
+      },
+    },
+    {
       method: 'POST',
       path: /^\/api\/databases\/([^/]+)\/simulate$/,
       name: '/api/databases/{databaseId}/simulate',
@@ -354,7 +398,7 @@ export function createApp(config: AppConfig): {
 
 async function handle(routes: Route[], request: IncomingMessage, response: ServerResponse): Promise<void> {
   const started = performance.now()
-  const { pathname } = new URL(request.url ?? '/', 'http://localhost')
+  const { pathname, searchParams } = new URL(request.url ?? '/', 'http://localhost')
   let routeName = 'unmatched'
   let status = 500
   let payload: unknown
@@ -365,7 +409,7 @@ async function handle(routes: Route[], request: IncomingMessage, response: Serve
     routeName = route.name
     const params = route.path.exec(pathname)!.slice(1).map(decodeURIComponent)
     const body = request.method === 'POST' || request.method === 'PUT' ? await readJson(request) : undefined
-    ;[status, payload] = await route.handler({ params, body })
+    ;[status, payload] = await route.handler({ params, body, query: searchParams })
   } catch (error) {
     if (error instanceof HttpError) {
       status = error.status
@@ -404,6 +448,26 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
   } catch {
     throw new HttpError(400, 'Request body must be valid JSON')
   }
+}
+
+const defaultPageSize = 50
+const maxPageSize = 500
+const maxOffset = 10_000_000
+
+function parseSnapshotNumber(value: string): number {
+  const number = Number(value)
+  if (!Number.isSafeInteger(number) || number < 1) throw new HttpError(400, 'The snapshot number must be a positive whole number')
+  return number
+}
+
+// A whole-number query parameter within [min, max]; `fallback` when it is absent.
+function parseCount(value: string | null, name: string, fallback: number, min: number, max: number): number {
+  if (value === null) return fallback
+  const number = Number(value)
+  if (value.trim() === '' || !Number.isSafeInteger(number) || number < min || number > max) {
+    throw new HttpError(400, `"${name}" must be a whole number from ${min} to ${max}`)
+  }
+  return number
 }
 
 function requireObject(body: unknown): Record<string, unknown> {

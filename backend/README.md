@@ -14,7 +14,8 @@ Run these from `backend/`:
 
 ```bash
 npm install
-npm start           # API on http://localhost:8080
+npm start           # API on http://localhost:8080, keeping saved databases and snapshots
+npm run demo        # same, but first deletes every saved database and snapshot (a clean slate for a walkthrough)
 npm test            # node:test suite
 npm run typecheck   # tsc, no output files
 ```
@@ -24,7 +25,7 @@ npm run typecheck   # tsc, no output files
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `8080` | HTTP port |
-| `DATA_DIR` | `data` | Where Motus writes its SQLite files (git-ignored) |
+| `DATA_DIR` | `data` | Where Motus writes its SQLite files (git-ignored). `npm run demo` removes only `motus.db` (and its side files) and the `databases/` folder inside it |
 | `SOURCES_ROOT` | `sample-data` | Folder that local-folder sources must live directly inside |
 | `QUERY_ROW_LIMIT` | `10000` | Most rows a query returns |
 | `SCHEDULE_INTERVAL_MS` | `60000` | How often the in-process scheduler checks for due snapshots |
@@ -103,6 +104,8 @@ ORDER BY snapshot_number;
 | `GET /api/databases/{databaseId}/tables` | | Table schemas from the source, with row previews |
 | `GET /api/databases/{databaseId}/snapshots` | | Snapshots, newest first, with per-table row counts and `sizeBytes` |
 | `POST /api/databases/{databaseId}/snapshots` | | Takes a manual snapshot (201); check its `status` |
+| `GET /api/databases/{databaseId}/snapshots/{number}/tables/{table}?limit=&offset=` | | One page of that table's rows as they were in the snapshot: `{ "table", "columns", "rows", "total", "limit", "offset" }`. `limit` is 1 to 500 (default 50) |
+| `DELETE /api/databases/{databaseId}/snapshots/{number}` | | Deletes that snapshot and its rows (`{ "number", "deleted": true }`). 409 while a snapshot of the database is running. Analyses lose that point in time |
 | `POST /api/databases/{databaseId}/simulate` | `{ "amount", "unit": "days" \| "weeks" \| "months" \| "years" }` | Demo only. Moves the demo clock forward and takes the scheduled snapshots that fall in between. Needs one successful snapshot first (409 otherwise). Returns `{ "amount", "unit", "created", "limited", "failure", "simulatedNow" }` |
 | `DELETE /api/databases/{databaseId}/simulate` | | Demo only. Deletes the snapshots taken on the demo clock and returns to real time. Returns `{ "removed", "baselineTaken" }` |
 | `POST /api/databases/{databaseId}/queries` | `{ "sql", "limit"? }` | `{ "columns", "rows", "truncated" }` |

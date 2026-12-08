@@ -190,6 +190,42 @@ export class SnapshotStore {
     return toSnapshot(row, counts)
   }
 
+  getSnapshotByNumber(number: number): Snapshot | undefined {
+    const row = this.db.prepare('SELECT id FROM motus_snapshots WHERE number = ?').get(number) as { id: number } | undefined
+    return row && this.getSnapshot(row.id)
+  }
+
+  // One page of a table exactly as it was in the snapshot (source order), or undefined when the snapshot has no such table.
+  // The table must be one recorded for this snapshot, so a caller cannot reach other tables by name.
+  readSnapshotTable(
+    snapshotId: number,
+    table: string,
+    limit: number,
+    offset: number,
+  ): { columns: string[]; rows: (string | number | null)[][]; total: number } | undefined {
+    const counted = this.db
+      .prepare('SELECT row_count FROM motus_snapshot_tables WHERE snapshot_id = ? AND table_name = ?')
+      .get(snapshotId, table) as { row_count: number } | undefined
+    if (!counted) return undefined
+    const history = historyPrefix + table
+    const columns = (this.db.prepare('SELECT name FROM pragma_table_info(?)').all(history) as { name: string }[])
+      .map((c) => c.name)
+      .filter((name) => name !== 'snapshot_id')
+    const rows = this.db
+      .prepare(`SELECT ${columns.map(q).join(', ')} FROM ${q(history)} WHERE snapshot_id = ? ORDER BY rowid LIMIT ? OFFSET ?`)
+      .all(snapshotId, limit, offset) as Record<string, string | number | null>[]
+    return { columns, rows: rows.map((row) => columns.map((c) => row[c] ?? null)), total: counted.row_count }
+  }
+
+  // Deletes one snapshot by number; its history rows cascade. A snapshot still running cannot be deleted.
+  deleteSnapshot(number: number): 'deleted' | 'running' | 'missing' {
+    const row = this.db.prepare('SELECT status FROM motus_snapshots WHERE number = ?').get(number) as { status: SnapshotStatus } | undefined
+    if (!row) return 'missing'
+    if (row.status === 'running') return 'running'
+    this.db.prepare('DELETE FROM motus_snapshots WHERE number = ?').run(number)
+    return 'deleted'
+  }
+
   // Newest successful snapshot's taken_at, or null when none have completed.
   latestSuccessfulTakenAt(): string | null {
     const row = this.db
