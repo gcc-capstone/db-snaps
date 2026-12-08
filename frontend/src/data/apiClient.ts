@@ -1,10 +1,10 @@
-// Calls the Motus backend (backend/, proxied at /api by Vite). Only databases added with a demo Google Drive
-// connection string use it; every other database stays on the mock data in mockData.ts and snapshotData.ts.
+// Calls the Motus backend (backend/, proxied at /api by Vite). Demo Google Drive databases are stored in
+// SQLite and reloaded on refresh via loadBackendDatabases(); other databases stay on mockData.ts.
 
-import { createDatabase, type Analysis, type DataPoint, type DatabaseDraft, type Snapshot, type SnapshotSettings, type TrackedDatabase } from './mockData'
-import type { TablePreview, TrackedTables } from './sampleTables'
+import { createDatabase, type Analysis, type DataPoint, type DatabaseDraft, type Snapshot, type SnapshotFrequency, type SnapshotRetention, type SnapshotSettings, type TrackedDatabase, type TrackingMode } from './mockData'
+import { allColumns, type TablePreview, type TrackedTables } from './sampleTables'
 
-// Connection strings for the demo folders in backend/sample-data, shown to testers on the Add a Database page.
+// Connection strings for the demo folders in backend/sample-data, listed in the Demo Guide.
 export const demoConnections = [
   {
     name: 'Demo Students',
@@ -89,8 +89,64 @@ export async function testConnection(connectionString: string): Promise<TablePre
 
 type BackendDatabase = {
   id: string
-  frequency: SnapshotSettings['frequency']
-  retention: SnapshotSettings['retention']
+  name: string
+  source: { type: 'local-folder'; folder: string }
+  trackedTables: TrackedTables | null
+  frequency: SnapshotFrequency
+  retention: SnapshotRetention
+  createdAt: string
+  // Set once the demo clock has been fast-forwarded.
+  simulatedNow: string | null
+}
+
+function trackingFromBackend(trackedTables: TrackedTables | null): { trackingMode: TrackingMode; trackedTables: TrackedTables } {
+  if (trackedTables === null) return { trackingMode: 'all', trackedTables: {} }
+  if (Object.keys(trackedTables).length === 0) return { trackingMode: 'on-demand', trackedTables: {} }
+  return { trackingMode: 'custom', trackedTables }
+}
+
+function toFrontendDatabase(
+  backend: BackendDatabase,
+  snapshots: Snapshot[],
+  tables?: TablePreview[],
+): TrackedDatabase {
+  const tracking = trackingFromBackend(backend.trackedTables)
+  const latestComplete = snapshots.find((s) => s.status === 'complete')
+  return {
+    id: backend.id,
+    backendId: backend.id,
+    name: backend.name,
+    engine: 'Google Drive (demo)',
+    host: `motus-demo/${backend.source.folder}`,
+    username: '',
+    frequency: backend.frequency,
+    retention: backend.retention,
+    trackingMode: tracking.trackingMode,
+    trackedTables:
+      tracking.trackingMode === 'all' && tables ? allColumns(tables) : tracking.trackedTables,
+    snapshotCount: snapshots.length,
+    lastSnapshotAt: latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null,
+    snapshots,
+    tables,
+    analyses: [],
+    simulatedNow: backend.simulatedNow,
+  }
+}
+
+// Loads every database stored in the Motus backend (survives a browser refresh).
+export async function loadBackendDatabases(): Promise<TrackedDatabase[]> {
+  const list = await request<BackendDatabase[]>('GET', '/databases')
+  return Promise.all(
+    list.map(async (backend) => {
+      const [snapshots, tables] = await Promise.all([
+        listSnapshots(backend.id).catch(() => [] as Snapshot[]),
+        request<BackendTable[]>('GET', `/databases/${backend.id}/tables`)
+          .then((rows) => rows.map(toTablePreview))
+          .catch(() => undefined),
+      ])
+      return toFrontendDatabase(backend, snapshots, tables)
+    }),
+  )
 }
 
 // Creates the database in the backend when the draft came from a demo Google Drive connection string.
@@ -105,16 +161,18 @@ export async function createTrackedDatabase(draft: DatabaseDraft, settings: Snap
     frequency: settings.frequency,
     retention: settings.retention,
   })
-  const snapshots = await listSnapshots(created.id)
-  const latestComplete = snapshots.find((s) => s.status === 'complete')
+  const [snapshots, tables] = await Promise.all([
+    listSnapshots(created.id),
+    request<BackendTable[]>('GET', `/databases/${created.id}/tables`)
+      .then((rows) => rows.map(toTablePreview))
+      .catch(() => draft.tables),
+  ])
   return {
-    ...database,
-    backendId: created.id,
-    frequency: created.frequency,
-    retention: created.retention,
-    snapshotCount: snapshots.length,
-    lastSnapshotAt: latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null,
-    snapshots,
+    ...toFrontendDatabase(created, snapshots, tables),
+    // Keep the display name/username chosen in the wizard when they differ from defaults.
+    name: draft.name,
+    username: draft.username,
+    analyses: [],
   }
 }
 
@@ -144,45 +202,48 @@ export async function takeSnapshot(backendId: string): Promise<Snapshot> {
   return toSnapshot(await request<BackendSnapshot>('POST', `/databases/${backendId}/snapshots`))
 }
 
-export type SimulateResult = {
-  periods: number
-  snapshots: Snapshot[]
-  simulatedUntil: string | null
+// ---- Demo clock (used only by the Demo Guide) ----
+
+export const fastForwardUnits = ['days', 'weeks', 'months', 'years'] as const
+export type FastForwardUnit = (typeof fastForwardUnits)[number]
+
+// Mirrors the backend's limit on a single jump so the form can reject a value before sending it.
+export const maxFastForwardAmount: Record<FastForwardUnit, number> = { days: 36500, weeks: 5200, months: 1200, years: 100 }
+
+export type FastForwardResult = {
+  amount: number
+  unit: FastForwardUnit
+  created: number
+  // True when the backend stopped at its per-jump snapshot limit before reaching the requested time.
+  limited: boolean
+  // Set when a snapshot failed and the jump stopped early.
+  failure: string | null
+  simulatedNow: string
 }
 
-// Advances the backend clock by N schedule periods, evolves demo source data, and takes scheduled snapshots.
-export async function simulateTime(backendId: string, periods: number): Promise<SimulateResult> {
-  const result = await request<{ periods: number; snapshots: BackendSnapshot[]; simulatedUntil: string | null }>(
-    'POST',
-    `/databases/${backendId}/simulate`,
-    { periods },
-  )
+// Moves the database's demo clock forward, taking the scheduled snapshots that fall in between.
+export function fastForward(backendId: string, amount: number, unit: FastForwardUnit): Promise<FastForwardResult> {
+  return request<FastForwardResult>('POST', `/databases/${backendId}/simulate`, { amount, unit })
+}
+
+// Deletes the snapshots taken on the demo clock and returns the database to real time.
+export function resetDemoData(backendId: string): Promise<{ removed: number; baselineTaken: boolean }> {
+  return request('DELETE', `/databases/${backendId}/simulate`)
+}
+
+// Re-reads one backend database (settings, demo clock, snapshots) and refreshes its query-based analyses.
+export async function reloadBackendDatabase(existing: TrackedDatabase): Promise<TrackedDatabase> {
+  if (!existing.backendId) return existing
+  const backendId = existing.backendId
+  const [backend, snapshots] = await Promise.all([
+    request<BackendDatabase>('GET', `/databases/${backendId}`),
+    listSnapshots(backendId),
+  ])
+  const analyses = await refreshAnalyses(backendId, existing.analyses)
   return {
-    periods: result.periods,
-    snapshots: result.snapshots.map(toSnapshot),
-    simulatedUntil: result.simulatedUntil,
-  }
-}
-
-// How many periods to jump for a presentation "fast forward" (capped so demos stay snappy).
-export function demoJumpPeriods(frequency: SnapshotSettings['frequency']): number {
-  if (frequency === 'yearly') return 5
-  if (frequency === 'monthly') return 12
-  return 12
-}
-
-// Runs a simulation and refreshes local snapshot + analysis state for a backend database.
-export async function applyTimeSimulation(database: TrackedDatabase, periods: number): Promise<TrackedDatabase> {
-  if (!database.backendId) throw new Error('Time simulation requires a backend database.')
-  await simulateTime(database.backendId, periods)
-  const snapshots = await listSnapshots(database.backendId)
-  const latestComplete = snapshots.find((s) => s.status === 'complete')
-  const analyses = await refreshAnalyses(database.backendId, database.analyses)
-  return {
-    ...database,
-    snapshots,
-    snapshotCount: snapshots.length,
-    lastSnapshotAt: latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null,
+    ...toFrontendDatabase(backend, snapshots, existing.tables),
+    name: existing.name,
+    username: existing.username,
     analyses,
   }
 }

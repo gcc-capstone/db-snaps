@@ -112,12 +112,22 @@ function bumpNumeric(row: Row, _generation: number, wave: number): void {
   }
 }
 
+// Most records a table gains over time. New records stop appearing after this so that a very long fast-forward
+// does not make every later snapshot copy an ever-growing table; values keep drifting regardless.
+const maxExtraRows = 50
+
+// The generations (1, 2, 3, ...) that add a record to a table: every `every`-th one, at most maxExtraRows of them.
+function growthGenerations(generation: number, every: number): number[] {
+  const generations: number[] = []
+  for (let g = every; g <= generation && generations.length < maxExtraRows; g += every) generations.push(g)
+  return generations
+}
+
 // Adds a few new records over time so counts change, not only field values.
 function appendDemoRows(table: string, rows: Row[], generation: number): Row[] {
   if (table === 'students') {
     const extras: Row[] = []
-    for (let g = 1; g <= generation; g++) {
-      if (g % 2 !== 0) continue
+    for (const g of growthGenerations(generation, 2)) {
       const id = 200000 + g
       extras.push({
         student_id: id,
@@ -140,8 +150,7 @@ function appendDemoRows(table: string, rows: Row[], generation: number): Row[] {
 
   if (table === 'employees') {
     const extras: Row[] = []
-    for (let g = 1; g <= generation; g++) {
-      if (g % 3 !== 0) continue
+    for (const g of growthGenerations(generation, 3)) {
       const id = 2000 + g
       extras.push({
         employee_id: id,
@@ -163,8 +172,7 @@ function appendDemoRows(table: string, rows: Row[], generation: number): Row[] {
 
   if (table === 'stock') {
     const extras: Row[] = []
-    for (let g = 1; g <= generation; g++) {
-      if (g % 2 !== 0) continue
+    for (const g of growthGenerations(generation, 2)) {
       extras.push({
         warehouse_id: 'W1',
         sku: `Z-${100 + g}`,

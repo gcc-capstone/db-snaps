@@ -58,6 +58,8 @@ export class Scheduler {
     const now = this.now()
     try {
       for (const database of this.catalog.list()) {
+        // A database on the demo clock lives outside real time until it is reset, so the real schedule leaves it alone.
+        if (database.simulatedNow !== null) continue
         await this.processDatabase(database.id, database.frequency, database.retention, now)
       }
     } finally {

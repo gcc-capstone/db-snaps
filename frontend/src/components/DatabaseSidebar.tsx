@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { refreshAnalyses, takeSnapshot as takeBackendSnapshot } from '../data/apiClient'
+import { listSnapshots, refreshAnalyses, takeSnapshot as takeBackendSnapshot } from '../data/apiClient'
 import { formatDate, frequencyLabels, type Snapshot, type TrackedDatabase } from '../data/mockData'
 import { createManualSnapshot, getSnapshots } from '../data/snapshotData'
 
@@ -113,7 +113,19 @@ function DatabaseSidebar({
     try {
       const snapshot = await takeBackendSnapshot(database.backendId)
       const analyses = snapshot.status === 'complete' ? await refreshAnalyses(database.backendId, database.analyses) : database.analyses
-      addToHistory(snapshot, analyses)
+      // Re-read the list: retention may have removed older snapshots, and a demo clock changes the timestamps.
+      const snapshots = await listSnapshots(database.backendId)
+      const latestComplete = snapshots.find((s) => s.status === 'complete')
+      onUpdate({
+        ...database,
+        analyses,
+        snapshots,
+        snapshotCount: snapshots.length,
+        lastSnapshotAt: latestComplete?.takenAt ?? snapshots[0]?.takenAt ?? null,
+      })
+      setTaking(false)
+      if (snapshot.status === 'complete') setLastTaken(snapshot.number)
+      else setFailure(`Snapshot #${snapshot.number} failed. ${snapshot.error ?? ''}`)
     } catch (error) {
       setTaking(false)
       setFailure((error as Error).message)

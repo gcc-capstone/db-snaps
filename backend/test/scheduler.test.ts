@@ -80,5 +80,15 @@ test('scheduler takes a snapshot when due and skips when the interval has not el
   await scheduler.tick()
   assert.equal(runs, 2)
 
+  // A database on the demo clock lives outside real time, so the real schedule leaves it alone.
+  catalog.setSimulatedNow(database.id, new Date('2030-01-01T00:00:00.000Z'))
+  clock.now = new Date('2026-04-01T00:00:00.000Z')
+  await scheduler.tick()
+  assert.equal(runs, 2)
+
+  catalog.setSimulatedNow(database.id, null)
+  await scheduler.tick()
+  assert.equal(runs, 3)
+
   catalog.close()
 })

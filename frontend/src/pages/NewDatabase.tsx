@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
-import DemoConnectionsDialog from '../components/DemoConnectionsDialog'
 import { isDriveConnection, testConnection as testDriveConnection } from '../data/apiClient'
 import type { DatabaseDraft } from '../data/mockData'
 import type { TablePreview } from '../data/sampleTables'
@@ -27,9 +26,6 @@ function describeConnection(connectionString: string) {
   return { engine, host: host.trim() }
 }
 
-// The demo connections pop up the first time the page is opened in a browser session.
-const demoSeenKey = 'motus-demo-connections-seen'
-
 type TestResult = { ok: true; message: string; tables?: TablePreview[] } | { ok: false; message: string }
 
 function NewDatabase() {
@@ -40,17 +36,10 @@ function NewDatabase() {
   const [password, setPassword] = useState('')
   const [testResult, setTestResult] = useState<TestResult | null>(null)
   const [testing, setTesting] = useState(false)
-  const [showDemo, setShowDemo] = useState(() => sessionStorage.getItem(demoSeenKey) === null)
-
   const missing = [
     name.trim() === '' && 'database name',
     connectionString.trim() === '' && 'connection string',
   ].filter(Boolean)
-
-  const closeDemo = () => {
-    sessionStorage.setItem(demoSeenKey, 'true')
-    setShowDemo(false)
-  }
 
   // Demo Google Drive strings are checked by the backend, which also returns their tables.
   // Any other connection string gets the prototype's fake test, which only checks that the fields are filled in.
@@ -91,24 +80,8 @@ function NewDatabase() {
         <div>
           <p className="eyebrow">Step 1 of 2</p>
           <h1>Add a Database</h1>
-          <p className="small">
-            <button type="button" className="link-button" onClick={() => setShowDemo(true)}>
-              Show demo connection strings
-            </button>
-          </p>
         </div>
       </div>
-
-      <DemoConnectionsDialog
-        open={showDemo}
-        onClose={closeDemo}
-        onUse={(connection) => {
-          setName(connection.name)
-          setConnectionString(connection.connectionString)
-          setTestResult(null)
-          closeDemo()
-        }}
-      />
 
       <form className="panel form" onSubmit={handleCreate}>
         <label className="field">

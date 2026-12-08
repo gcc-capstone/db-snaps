@@ -5,7 +5,13 @@ import path from 'node:path'
 import { log } from './logger.ts'
 import { QueryError, runQuery } from './queries/runQuery.ts'
 import { applyRetention, openStoreIfPresent, Scheduler } from './schedule/scheduler.ts'
-import { parseSimulatePeriods, simulatePeriods } from './schedule/simulate.ts'
+import {
+  fastForward,
+  parseFastForward,
+  SimulationInputError,
+  type FastForwardInput,
+  type FastForwardResult,
+} from './schedule/simulate.ts'
 import {
   isSnapshotFrequency,
   isSnapshotRetention,
@@ -15,6 +21,7 @@ import {
 import { resolveTracked, takeSnapshot } from './snapshots/takeSnapshot.ts'
 import { ConnectionStringError, mockDriveAccount, parseConnectionString } from './sources/connectionString.ts'
 import { createSource, isValidFolderName } from './sources/createSource.ts'
+import { EvolvingSource } from './sources/evolvingSource.ts'
 import { SourceError } from './sources/localFolderSource.ts'
 import { previewTables } from './sources/previewTables.ts'
 import type { SourceConfig } from './sources/types.ts'
@@ -84,19 +91,35 @@ export function createApp(config: AppConfig): {
     }
   }
 
-  const runSnapshot = async (databaseId: string, trigger: SnapshotTrigger): Promise<Snapshot> => {
+  // Runs `work` while holding the database's snapshot lock; a second request for the same database is refused.
+  const withSnapshotLock = async <T>(databaseId: string, work: () => Promise<T>): Promise<T> => {
+    if (snapshotting.has(databaseId)) throw new HttpError(409, 'A snapshot of this database is already running')
+    snapshotting.add(databaseId)
+    try {
+      return await work()
+    } finally {
+      snapshotting.delete(databaseId)
+    }
+  }
+
+  // Takes one snapshot. The caller must hold the database's snapshot lock.
+  // On the demo clock the snapshot is taken at the simulated time from drifted data, and can be removed by a reset.
+  const captureSnapshot = async (databaseId: string, trigger: SnapshotTrigger): Promise<Snapshot> => {
     const database = requireDatabase(databaseId)
-    if (snapshotting.has(database.id)) throw new HttpError(409, 'A snapshot of this database is already running')
-    snapshotting.add(database.id)
     const store = new SnapshotStore(storeFile(database.id))
     try {
-      const snapshot = await takeSnapshot(store, sourceFor(database.source), database.trackedTables, trigger)
-      applyRetention(store, database.retention, new Date(), database.id)
+      const simulated = database.simulatedNow !== null
+      const now = simulated ? new Date(database.simulatedNow!) : new Date()
+      const base = sourceFor(database.source)
+      const source = simulated ? new EvolvingSource(base, store.nextNumber() - 1) : base
+      const snapshot = await takeSnapshot(store, source, database.trackedTables, trigger, now, simulated)
+      applyRetention(store, database.retention, now, database.id)
       log(snapshot.status === 'complete' ? 'info' : 'warn', 'snapshot finished', {
         database_id: database.id,
         snapshot_number: snapshot.number,
         status: snapshot.status,
         trigger,
+        simulated,
         rows: snapshot.rows,
         duration_ms: snapshot.durationMs,
         error_message: snapshot.error ?? undefined,
@@ -104,9 +127,67 @@ export function createApp(config: AppConfig): {
       return snapshot
     } finally {
       store.close()
-      snapshotting.delete(database.id)
     }
   }
+
+  const runSnapshot = (databaseId: string, trigger: SnapshotTrigger): Promise<Snapshot> =>
+    withSnapshotLock(databaseId, () => captureSnapshot(databaseId, trigger))
+
+  // Moves the database's demo clock forward and takes the scheduled snapshots that fall in between.
+  const runFastForward = (databaseId: string, input: FastForwardInput): Promise<FastForwardResult> =>
+    withSnapshotLock(databaseId, async () => {
+      const database = requireDatabase(databaseId)
+      if (!existsSync(storeFile(database.id))) throw new HttpError(409, 'Take a snapshot before fast-forwarding time')
+      const store = new SnapshotStore(storeFile(database.id))
+      try {
+        if (store.latestSuccessfulTakenAt() === null) throw new HttpError(409, 'Take a snapshot before fast-forwarding time')
+        const result = await fastForward({
+          store,
+          source: sourceFor(database.source),
+          trackedTables: database.trackedTables,
+          frequency: database.frequency,
+          retention: database.retention,
+          clockStart: database.simulatedNow !== null ? new Date(database.simulatedNow) : new Date(),
+          databaseId: database.id,
+          ...input,
+        })
+        catalog.setSimulatedNow(database.id, new Date(result.simulatedNow))
+        log('info', 'time fast-forwarded', {
+          database_id: database.id,
+          amount: result.amount,
+          unit: result.unit,
+          created: result.created,
+          limited: result.limited,
+          simulated_now: result.simulatedNow,
+          error_message: result.failure ?? undefined,
+        })
+        return result
+      } finally {
+        store.close()
+      }
+    })
+
+  // Deletes every snapshot taken on the demo clock and returns the database to real time.
+  // If that leaves no successful snapshot, a fresh one is taken from the real source so queries keep working.
+  const resetDemoClock = (databaseId: string): Promise<{ removed: number; baselineTaken: boolean }> =>
+    withSnapshotLock(databaseId, async () => {
+      const database = requireDatabase(databaseId)
+      let removed = 0
+      let hasSnapshot = false
+      if (existsSync(storeFile(database.id))) {
+        const store = new SnapshotStore(storeFile(database.id))
+        try {
+          removed = store.deleteSimulated()
+          hasSnapshot = store.latestSuccessfulTakenAt() !== null
+        } finally {
+          store.close()
+        }
+      }
+      catalog.setSimulatedNow(database.id, null)
+      if (!hasSnapshot) await captureSnapshot(database.id, 'scheduled')
+      log('info', 'demo clock reset', { database_id: database.id, removed, baseline_taken: !hasSnapshot })
+      return { removed, baselineTaken: !hasSnapshot }
+    })
 
   const scheduler = new Scheduler({
     catalog,
@@ -226,36 +307,14 @@ export function createApp(config: AppConfig): {
       name: '/api/databases/{databaseId}/simulate',
       handler: async ({ params, body }) => {
         const database = requireDatabase(params[0])
-        let periods: number
-        try {
-          periods = parseSimulatePeriods(requireObject(body).periods)
-        } catch (error) {
-          throw new HttpError(400, (error as Error).message)
-        }
-        if (snapshotting.has(database.id)) throw new HttpError(409, 'A snapshot of this database is already running')
-        snapshotting.add(database.id)
-        const store = new SnapshotStore(storeFile(database.id))
-        try {
-          const result = await simulatePeriods({
-            store,
-            source: sourceFor(database.source),
-            trackedTables: database.trackedTables,
-            frequency: database.frequency,
-            retention: database.retention,
-            periods,
-            databaseId: database.id,
-          })
-          log('info', 'time simulation finished', {
-            database_id: database.id,
-            periods: result.periods,
-            simulated_until: result.simulatedUntil,
-          })
-          return [200, result]
-        } finally {
-          store.close()
-          snapshotting.delete(database.id)
-        }
+        return [200, await runFastForward(database.id, parseFastForward(requireObject(body)))]
       },
+    },
+    {
+      method: 'DELETE',
+      path: /^\/api\/databases\/([^/]+)\/simulate$/,
+      name: '/api/databases/{databaseId}/simulate',
+      handler: async ({ params }) => [200, await resetDemoClock(requireDatabase(params[0]).id)],
     },
     {
       method: 'POST',
@@ -310,7 +369,7 @@ async function handle(routes: Route[], request: IncomingMessage, response: Serve
   } catch (error) {
     if (error instanceof HttpError) {
       status = error.status
-    } else if (error instanceof QueryError || error instanceof ConnectionStringError) {
+    } else if (error instanceof QueryError || error instanceof ConnectionStringError || error instanceof SimulationInputError) {
       status = 400
     } else if (error instanceof SourceError) {
       status = 422

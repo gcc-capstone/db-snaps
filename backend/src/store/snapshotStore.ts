@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS motus_snapshots (
   status TEXT NOT NULL CHECK (status IN ('running', 'complete', 'failed')),
   duration_ms INTEGER,
   size_bytes INTEGER,
-  error TEXT
+  error TEXT,
+  simulated INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS motus_snapshot_tables (
   snapshot_id INTEGER NOT NULL REFERENCES motus_snapshots(id) ON DELETE CASCADE,
@@ -57,6 +58,38 @@ CREATE TABLE IF NOT EXISTS motus_snapshot_tables (
 
 const historyPrefix = 'motus_history_'
 
+const snapshotColumnsSql =
+  'SELECT id, number, taken_at, trigger, status, duration_ms, size_bytes, error FROM motus_snapshots'
+
+type SnapshotRow = {
+  id: number
+  number: number
+  taken_at: string
+  trigger: SnapshotTrigger
+  status: SnapshotStatus
+  duration_ms: number | null
+  size_bytes: number | null
+  error: string | null
+}
+
+type TableCountRow = { snapshot_id: number; table_name: string; row_count: number }
+
+function toSnapshot(row: SnapshotRow, counts: TableCountRow[]): Snapshot {
+  const tables = counts.map((c) => ({ table: c.table_name, rows: c.row_count }))
+  return {
+    id: row.id,
+    number: row.number,
+    takenAt: row.taken_at,
+    trigger: row.trigger,
+    status: row.status,
+    durationMs: row.duration_ms,
+    sizeBytes: row.size_bytes,
+    error: row.error,
+    tables,
+    rows: tables.reduce((sum, t) => sum + t.rows, 0),
+  }
+}
+
 export class SnapshotStore {
   private readonly db: DatabaseSync
 
@@ -67,21 +100,42 @@ export class SnapshotStore {
     // Store files created before size_bytes existed.
     const columns = this.db.prepare("SELECT name FROM pragma_table_info('motus_snapshots')").all() as { name: string }[]
     if (!columns.some((c) => c.name === 'size_bytes')) this.db.exec('ALTER TABLE motus_snapshots ADD COLUMN size_bytes INTEGER')
+    // Store files created before the demo clock existed.
+    if (!columns.some((c) => c.name === 'simulated')) {
+      this.db.exec('ALTER TABLE motus_snapshots ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0')
+    }
   }
 
   close(): void {
     this.db.close()
   }
 
+  // Runs `work` without waiting for the disk to confirm each commit. Only for bulk-generated demo history, where
+  // losing the last few snapshots to a crash costs nothing; this connection goes back to full safety afterwards.
+  async withRelaxedDurability<T>(work: () => Promise<T>): Promise<T> {
+    this.db.exec('PRAGMA synchronous = OFF;')
+    try {
+      return await work()
+    } finally {
+      this.db.exec('PRAGMA synchronous = FULL;')
+    }
+  }
+
+  // The number the next snapshot will get (1 for an empty store).
+  nextNumber(): number {
+    const { next } = this.db.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM motus_snapshots').get() as { next: number }
+    return next
+  }
+
   // Callers must not run two snapshots of the same store at once; any snapshot still "running" was interrupted.
-  startSnapshot(trigger: SnapshotTrigger, takenAt: Date): number {
+  // `simulated` marks snapshots taken on the demo clock, so they can be removed again.
+  startSnapshot(trigger: SnapshotTrigger, takenAt: Date, simulated = false): number {
     this.db
       .prepare("UPDATE motus_snapshots SET status = 'failed', error = 'Interrupted before finishing' WHERE status = 'running'")
       .run()
-    const { next } = this.db.prepare('SELECT COALESCE(MAX(number), 0) + 1 AS next FROM motus_snapshots').get() as { next: number }
     const result = this.db
-      .prepare("INSERT INTO motus_snapshots (number, taken_at, trigger, status) VALUES (?, ?, ?, 'running')")
-      .run(next, takenAt.toISOString(), trigger)
+      .prepare("INSERT INTO motus_snapshots (number, taken_at, trigger, status, simulated) VALUES (?, ?, ?, 'running', ?)")
+      .run(this.nextNumber(), takenAt.toISOString(), trigger, simulated ? 1 : 0)
     return Number(result.lastInsertRowid)
   }
 
@@ -116,39 +170,24 @@ export class SnapshotStore {
   listSnapshots(): Snapshot[] {
     const counts = this.db
       .prepare('SELECT snapshot_id, table_name, row_count FROM motus_snapshot_tables ORDER BY table_name')
-      .all() as { snapshot_id: number; table_name: string; row_count: number }[]
-    const rows = this.db
-      .prepare('SELECT id, number, taken_at, trigger, status, duration_ms, size_bytes, error FROM motus_snapshots ORDER BY number DESC')
-      .all() as {
-      id: number
-      number: number
-      taken_at: string
-      trigger: SnapshotTrigger
-      status: SnapshotStatus
-      duration_ms: number | null
-      size_bytes: number | null
-      error: string | null
-    }[]
-
-    return rows.map((row) => {
-      const tables = counts.filter((c) => c.snapshot_id === row.id).map((c) => ({ table: c.table_name, rows: c.row_count }))
-      return {
-        id: row.id,
-        number: row.number,
-        takenAt: row.taken_at,
-        trigger: row.trigger,
-        status: row.status,
-        durationMs: row.duration_ms,
-        sizeBytes: row.size_bytes,
-        error: row.error,
-        tables,
-        rows: tables.reduce((sum, t) => sum + t.rows, 0),
-      }
-    })
+      .all() as TableCountRow[]
+    const tablesBySnapshot = new Map<number, TableCountRow[]>()
+    for (const count of counts) {
+      const list = tablesBySnapshot.get(count.snapshot_id)
+      if (list) list.push(count)
+      else tablesBySnapshot.set(count.snapshot_id, [count])
+    }
+    const rows = this.db.prepare(`${snapshotColumnsSql} ORDER BY number DESC`).all() as SnapshotRow[]
+    return rows.map((row) => toSnapshot(row, tablesBySnapshot.get(row.id) ?? []))
   }
 
   getSnapshot(id: number): Snapshot | undefined {
-    return this.listSnapshots().find((s) => s.id === id)
+    const row = this.db.prepare(`${snapshotColumnsSql} WHERE id = ?`).get(id) as SnapshotRow | undefined
+    if (!row) return undefined
+    const counts = this.db
+      .prepare('SELECT snapshot_id, table_name, row_count FROM motus_snapshot_tables WHERE snapshot_id = ? ORDER BY table_name')
+      .all(id) as TableCountRow[]
+    return toSnapshot(row, counts)
   }
 
   // Newest successful snapshot's taken_at, or null when none have completed.
@@ -165,6 +204,12 @@ export class SnapshotStore {
     const result = this.db
       .prepare("DELETE FROM motus_snapshots WHERE taken_at < ? AND status IN ('complete', 'failed')")
       .run(cutoff.toISOString())
+    return Number(result.changes)
+  }
+
+  // Deletes every snapshot taken on the demo clock. History rows cascade. Returns how many were removed.
+  deleteSimulated(): number {
+    const result = this.db.prepare("DELETE FROM motus_snapshots WHERE simulated = 1 AND status IN ('complete', 'failed')").run()
     return Number(result.changes)
   }
 

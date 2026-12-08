@@ -1,5 +1,4 @@
 import { Link } from 'react-router'
-import DemoWalkthrough from '../components/DemoWalkthrough'
 import { formatDate, frequencyLabels, type TrackedDatabase } from '../data/mockData'
 
 function Home({ databases }: { databases: TrackedDatabase[] }) {
@@ -12,8 +11,6 @@ function Home({ databases }: { databases: TrackedDatabase[] }) {
         </div>
         <Link to="/databases/new" className="btn btn-primary">Add Database</Link>
       </div>
-
-      <DemoWalkthrough databases={databases} />
 
       {databases.length === 0 ? (
         <div className="panel empty-state">

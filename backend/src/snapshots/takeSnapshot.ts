@@ -19,16 +19,18 @@ export function resolveTracked(tables: TableSchema[], tracked: TrackedTables): T
 
 // Reads every tracked table from the source first, then writes them in one transaction.
 // A failure at any step is recorded on the snapshot rather than thrown.
+// `simulated` marks a snapshot taken on the demo clock so it can be removed by a reset.
 export async function takeSnapshot(
   store: SnapshotStore,
   source: DataSource,
   tracked: TrackedTables,
   trigger: SnapshotTrigger,
   now: Date = new Date(),
+  simulated = false,
 ): Promise<Snapshot> {
   const started = performance.now()
   const elapsed = () => performance.now() - started
-  const id = store.startSnapshot(trigger, now)
+  const id = store.startSnapshot(trigger, now, simulated)
 
   try {
     const tables = resolveTracked(await source.listTables(), tracked)

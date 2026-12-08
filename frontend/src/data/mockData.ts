@@ -58,6 +58,8 @@ export type TrackedDatabase = {
   backendId?: string
   // The database's real tables; databases without them use the sample tables.
   tables?: TablePreview[]
+  // Backend databases only: the demo clock set by fast-forwarding, or null while running in real time.
+  simulatedNow?: string | null
 }
 
 // Details entered on the New Database page, before settings are chosen.
@@ -153,37 +155,6 @@ export function sampleAnalysis(type: AnalysisType, id: string): Analysis {
   const values = years.map((_, i) => Math.max(0, Math.round(base + Math.sin(seed + i) * step * 2 + i * step * 0.5)))
   return { id, typeId: type.id, title: type.name, unit: type.unit, points: series(values) }
 }
-
-// What the sample databases already track: the columns their analyses rely on.
-const sampleTrackedTables: TrackedTables = {
-  students: ['student_id', 'major', 'class_year', 'status', 'gpa'],
-  major_changes: ['change_id', 'student_id', 'from_major', 'to_major', 'changed_year'],
-}
-
-export const initialDatabases: TrackedDatabase[] = [
-  {
-    id: 'partner-college-a',
-    name: 'Partner College A',
-    engine: 'SQL Server',
-    host: 'sis.partner-a.edu',
-    username: 'readonly',
-    frequency: 'weekly',
-    retention: '2-years',
-    trackingMode: 'custom',
-    trackedTables: sampleTrackedTables,
-    snapshotCount: 13,
-    lastSnapshotAt: '2026-09-28T06:00:00Z',
-    analyses: [
-      {
-        id: 'partner-a-count',
-        typeId: 'record-count',
-        title: 'Total Students',
-        unit: '',
-        points: series([3980, 4010, 4055, 4030, 4090, 4120, 4101, 4136]),
-      },
-    ],
-  },
-]
 
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })

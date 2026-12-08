@@ -18,6 +18,9 @@ export type TrackedDatabase = {
   trackedTables: TrackedTables
   frequency: SnapshotFrequency
   retention: SnapshotRetention
+  // Demo clock: when set, the database is "living" at this instant instead of real time. Fast-forwarding moves it
+  // ahead; resetting clears it. While it is set the real-time scheduler leaves the database alone.
+  simulatedNow: string | null
   createdAt: string
 }
 
@@ -36,6 +39,7 @@ CREATE TABLE IF NOT EXISTS tracked_databases (
   tracked_tables TEXT,
   frequency TEXT NOT NULL DEFAULT 'monthly',
   retention TEXT NOT NULL DEFAULT 'forever',
+  simulated_now TEXT,
   created_at TEXT NOT NULL
 );
 `
@@ -48,6 +52,7 @@ type DatabaseRow = {
   tracked_tables: string | null
   frequency: string
   retention: string
+  simulated_now: string | null
   created_at: string
 }
 
@@ -90,6 +95,7 @@ export class Catalog {
       trackedTables,
       frequency,
       retention,
+      simulatedNow: null,
       createdAt: now.toISOString(),
     }
     this.db
@@ -128,9 +134,17 @@ export class Catalog {
     }
     return this.get(id)
   }
+
+  // Sets the demo clock, or clears it with null. Returns undefined if the database is missing.
+  setSimulatedNow(id: string, simulatedNow: Date | null): TrackedDatabase | undefined {
+    this.db
+      .prepare('UPDATE tracked_databases SET simulated_now = ? WHERE id = ?')
+      .run(simulatedNow === null ? null : simulatedNow.toISOString(), id)
+    return this.get(id)
+  }
 }
 
-// Catalog files created before frequency/retention existed.
+// Catalog files created before frequency/retention or the demo clock existed.
 function migrate(db: DatabaseSync): void {
   const columns = new Set(
     (db.prepare("SELECT name FROM pragma_table_info('tracked_databases')").all() as { name: string }[]).map((c) => c.name),
@@ -140,6 +154,9 @@ function migrate(db: DatabaseSync): void {
   }
   if (!columns.has('retention')) {
     db.exec("ALTER TABLE tracked_databases ADD COLUMN retention TEXT NOT NULL DEFAULT 'forever'")
+  }
+  if (!columns.has('simulated_now')) {
+    db.exec('ALTER TABLE tracked_databases ADD COLUMN simulated_now TEXT')
   }
 }
 
@@ -155,6 +172,7 @@ function fromRow(row: DatabaseRow): TrackedDatabase {
     trackedTables: row.tracked_tables === null ? null : (JSON.parse(row.tracked_tables) as Record<string, string[]>),
     frequency: isSnapshotFrequency(row.frequency) ? row.frequency : 'monthly',
     retention: isSnapshotRetention(row.retention) ? row.retention : 'forever',
+    simulatedNow: row.simulated_now,
     createdAt: row.created_at,
   }
 }

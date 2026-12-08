@@ -103,8 +103,19 @@ ORDER BY snapshot_number;
 | `GET /api/databases/{databaseId}/tables` | | Table schemas from the source, with row previews |
 | `GET /api/databases/{databaseId}/snapshots` | | Snapshots, newest first, with per-table row counts and `sizeBytes` |
 | `POST /api/databases/{databaseId}/snapshots` | | Takes a manual snapshot (201); check its `status` |
-| `POST /api/databases/{databaseId}/simulate` | `{ "periods": 1..24 }` | Advances the schedule by N periods: evolves demo source data and takes a scheduled snapshot each step |
+| `POST /api/databases/{databaseId}/simulate` | `{ "amount", "unit": "days" \| "weeks" \| "months" \| "years" }` | Demo only. Moves the demo clock forward and takes the scheduled snapshots that fall in between. Needs one successful snapshot first (409 otherwise). Returns `{ "amount", "unit", "created", "limited", "failure", "simulatedNow" }` |
+| `DELETE /api/databases/{databaseId}/simulate` | | Demo only. Deletes the snapshots taken on the demo clock and returns to real time. Returns `{ "removed", "baselineTaken" }` |
 | `POST /api/databases/{databaseId}/queries` | `{ "sql", "limit"? }` | `{ "columns", "rows", "truncated" }` |
+
+### Demo clock
+
+`simulate` lets a presentation see months or years of snapshots without waiting:
+
+- Snapshots are due one frequency apart, starting from the last successful snapshot, as the real scheduler does. Each one is taken at its simulated time and marked `simulated`.
+- A single jump takes at most 1,000 snapshots. If it stops there, `limited` is `true` and the clock stays at the last snapshot taken; jump again to continue. If a snapshot fails, the jump stops and `failure` holds the error.
+- The source data drifts a little with each simulated snapshot (`src/sources/evolvingSource.ts`), so the history shows changes. This drift is demo-only and never touches the source folder.
+- Once the clock has moved, the database's `simulatedNow` is set. The scheduler skips such databases, manual snapshots are taken at the simulated time, and retention is applied against the simulated time.
+- `DELETE` removes every simulated snapshot, clears `simulatedNow`, and takes a new snapshot from the real source only if no successful one is left.
 
 Errors return `{ "error": "message" }` with status 400 (bad input or query), 404, 409 (snapshot already running, or no snapshots yet), 413 or 422 (the source folder or its files are invalid).
 
