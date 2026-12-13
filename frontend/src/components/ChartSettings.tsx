@@ -87,19 +87,23 @@ function ChartSettings({ result, chart, onChange }: ChartSettingsProps) {
           </select>
         </label>
       </div>
-      <div className="chart-settings-values">
-        <span className="field-label">Plot</span>
-        {numeric.length === 0 ? (
-          <span className="muted small">No numeric columns to chart.</span>
-        ) : (
-          numeric.map((c) => (
-            <label key={c.name} className="checkbox">
-              <input type="checkbox" checked={chart.y.includes(c.name)} onChange={() => toggleY(c.name)} />
-              <span>{columnLabel(c.name)}</span>
-            </label>
-          ))
-        )}
-      </div>
+      {/* Only worth showing when there is a choice: with one number column, it is always plotted. */}
+      {numeric.length > 1 && (
+        <div className="chart-settings-values">
+          <span className="field-label">Plot</span>
+          {numeric.map((c) => {
+            const checked = chart.y.includes(c.name)
+            // The last plotted column can't be unticked, so the chart never ends up empty.
+            const isLast = checked && chart.y.length === 1
+            return (
+              <label key={c.name} className="checkbox" title={isLast ? 'At least one value must be plotted' : undefined}>
+                <input type="checkbox" checked={checked} disabled={isLast} onChange={() => toggleY(c.name)} />
+                <span>{columnLabel(c.name)}</span>
+              </label>
+            )
+          })}
+        </div>
+      )}
     </fieldset>
   )
 }
