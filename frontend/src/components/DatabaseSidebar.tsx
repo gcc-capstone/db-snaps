@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { formatDate, frequencyLabels, type TrackedDatabase } from '../data/mockData'
+import { uploadTestSnapshot, type DriveUploadResult } from '../data/driveApi'
 import { createManualSnapshot, getSnapshots } from '../data/snapshotData'
 
 type NavItem = { to: string; label: string; icon: ReactNode; active: boolean }
@@ -42,7 +43,7 @@ const icons = {
 }
 
 // Persistent left navigation for everything inside one database.
-// The Add Snapshot button is fake: after a short wait it adds a manual snapshot to the history.
+// The Add Snapshot button uploads a test file to Google Drive, then adds a mock snapshot to the history.
 function DatabaseSidebar({
   database,
   onUpdate,
@@ -52,10 +53,12 @@ function DatabaseSidebar({
 }) {
   const [taking, setTaking] = useState(false)
   const [lastTaken, setLastTaken] = useState<number | null>(null)
-  // The confirmation clears itself a few seconds after the snapshot completes.
+  const [driveUpload, setDriveUpload] = useState<DriveUploadResult | null>(null)
+  // The confirmation clears itself a few seconds after the snapshot completes,
+  // leaving enough time to click the Drive link.
   useEffect(() => {
     if (lastTaken === null) return
-    const timer = window.setTimeout(() => setLastTaken(null), 3000)
+    const timer = window.setTimeout(() => setLastTaken(null), 8000)
     return () => window.clearTimeout(timer)
   }, [lastTaken])
 
@@ -86,20 +89,21 @@ function DatabaseSidebar({
     </Link>
   )
 
-  const takeSnapshot = () => {
+  const takeSnapshot = async () => {
     setTaking(true)
     setLastTaken(null)
-    window.setTimeout(() => {
-      const snapshot = createManualSnapshot(database)
-      onUpdate({
-        ...database,
-        snapshotCount: database.snapshotCount + 1,
-        lastSnapshotAt: snapshot.takenAt,
-        snapshots: [snapshot, ...getSnapshots(database)],
-      })
-      setTaking(false)
-      setLastTaken(snapshot.number)
-    }, 1500)
+    // The Drive upload is real; the snapshot added to the history is still mock data.
+    const upload = await uploadTestSnapshot()
+    const snapshot = createManualSnapshot(database)
+    onUpdate({
+      ...database,
+      snapshotCount: database.snapshotCount + 1,
+      lastSnapshotAt: snapshot.takenAt,
+      snapshots: [snapshot, ...getSnapshots(database)],
+    })
+    setTaking(false)
+    setDriveUpload(upload)
+    setLastTaken(snapshot.number)
   }
 
   return (
@@ -166,6 +170,15 @@ function DatabaseSidebar({
         {lastTaken !== null && (
           <p className="sidebar-status" role="status">
             Snapshot #{lastTaken} complete. <Link to={`${base}/snapshots`}>View</Link>
+            {driveUpload?.ok && (
+              <>
+                {' · '}
+                <a href={driveUpload.webViewLink} target="_blank" rel="noreferrer">
+                  Open in Drive
+                </a>
+              </>
+            )}
+            {driveUpload && !driveUpload.ok && <> Not saved to Drive: {driveUpload.error}.</>}
           </p>
         )}
       </nav>
