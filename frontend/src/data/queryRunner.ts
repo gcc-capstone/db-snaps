@@ -80,12 +80,11 @@ async function withTimeout<T>(ms: number, outer: AbortSignal | undefined, work: 
 // ---- Runners ----
 
 // MOCK: runs the SQL with SQLite in the browser against generated history (see mockSnapshotDb.ts).
-// `latencyMs` fakes a network round trip so loading states are visible.
-export function createMockRunner(database: TrackedDatabase, latencyMs = 300): SnapshotQueryRunner {
+export function createMockRunner(database: TrackedDatabase): SnapshotQueryRunner {
   return {
     async run(databaseId, sql, options = {}) {
       if (databaseId !== database.id) throw new QueryError(`Unknown database "${databaseId}".`, 'query')
-      const [{ runMockQuery }] = await Promise.all([import('./mockSnapshotDb'), delay(latencyMs, options.signal)])
+      const { runMockQuery } = await import('./mockSnapshotDb')
       if (database.snapshotCount === 0) throw new QueryError('Take a snapshot before running queries.', 'no-snapshots')
       try {
         return await runMockQuery(database, sql, options.maxRows ?? maxRows)
@@ -94,16 +93,6 @@ export function createMockRunner(database: TrackedDatabase, latencyMs = 300): Sn
       }
     },
   }
-}
-
-function delay(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(resolve, ms)
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer)
-      reject(signal.reason)
-    })
-  })
 }
 
 // REAL (not wired in yet): Bill's SQLite backend, from the add-feature-sqlite branch.
