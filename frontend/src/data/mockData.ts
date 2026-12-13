@@ -176,11 +176,12 @@ export const initialDatabases: TrackedDatabase[] = [
     engine: 'SQL Server',
     host: 'sis.partner-a.edu',
     username: 'readonly',
-    frequency: 'weekly',
-    retention: '2-years',
+    // Yearly since 2019, so the sample analyses have several years of history to chart.
+    frequency: 'yearly',
+    retention: 'forever',
     trackingMode: 'custom',
     trackedTables: sampleTrackedTables,
-    snapshotCount: 13,
+    snapshotCount: 8,
     lastSnapshotAt: '2026-09-28T06:00:00Z',
     analyses: [
       {

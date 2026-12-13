@@ -44,9 +44,10 @@ export type DataPoint = { label: string; value: number }
 
 const isoDate = /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z?)?$/
 
-// A whole number in a plausible year range, in a column whose name mentions a year.
+// Whole numbers in a plausible year range, in a column named like a time axis
+// (snapshot_year, changed_year, or "label" as the assistant writes queries).
 function looksLikeYear(name: string, values: Cell[]): boolean {
-  return /year/i.test(name) && values.every((v) => typeof v === 'number' && Number.isInteger(v) && v >= 1900 && v <= 2200)
+  return /year|label|period/i.test(name) && values.every((v) => typeof v === 'number' && Number.isInteger(v) && v >= 1900 && v <= 2200)
 }
 
 function columnType(name: string, values: Cell[]): ColumnType {
