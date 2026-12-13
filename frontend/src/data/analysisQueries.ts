@@ -171,6 +171,6 @@ export function defaultChart(typeId: string, params: AnalysisParams): ChartConfi
         ? { kind: 'line', x, y: ['share_pct'], unit: '%' }
         : { kind: 'stacked-bar', x, y: ['share_pct'], series: params.column, unit: '%' }
     default:
-      return { kind: 'table', x, y: [], unit: '' }
+      return { kind: 'line', x, y: [], unit: '' }
   }
 }

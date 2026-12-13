@@ -28,7 +28,6 @@ import {
   type ChartData,
   type Unit,
 } from '../data/analysisResult'
-import ResultTable from './ResultTable'
 
 const height = 300
 // More series than this are folded into "Other": a ninth color would be too close to one already used.
@@ -113,13 +112,8 @@ type AnalysisChartProps = {
 function AnalysisChart({ result, chart, title }: AnalysisChartProps) {
   const unit = chart.unit ?? ''
 
-  if (chart.kind === 'table' || chart.y.length === 0) {
-    return (
-      <figure className="chart" aria-label={title}>
-        <ResultTable result={result} chart={chart} caption={title} />
-      </figure>
-    )
-  }
+  // Nothing numeric to plot. Callers show the data table instead.
+  if (chart.y.length === 0) return null
 
   const data = foldSeries(toChartData(result, chart))
   const tickFormatter = (value: number) => formatValue(value, unit)

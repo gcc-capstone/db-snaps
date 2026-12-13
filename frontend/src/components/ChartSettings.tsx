@@ -25,7 +25,8 @@ function ChartSettings({ result, chart, onChange }: ChartSettingsProps) {
   const update = (next: ChartConfig) => {
     const y = next.y.filter((name) => name !== next.x && name !== next.series)
     const fixed = { ...next, y }
-    onChange(availableKinds(fixed).includes(fixed.kind) ? fixed : { ...fixed, kind: availableKinds(fixed)[0] })
+    const kinds = availableKinds(fixed)
+    onChange(kinds.length === 0 || kinds.includes(fixed.kind) ? fixed : { ...fixed, kind: kinds[0] })
   }
 
   const toggleY = (name: string) =>
@@ -37,7 +38,7 @@ function ChartSettings({ result, chart, onChange }: ChartSettingsProps) {
       <div className="chart-settings-grid">
         <label className="field">
           <span className="field-label">Type</span>
-          <select value={chart.kind} onChange={(e) => update({ ...chart, kind: e.target.value as ChartKind })}>
+          <select value={chart.kind} onChange={(e) => update({ ...chart, kind: e.target.value as ChartKind })} disabled={kinds.length === 0}>
             {kinds.map((kind) => (
               <option key={kind} value={kind}>{chartKindLabels[kind]}</option>
             ))}
@@ -75,7 +76,7 @@ function ChartSettings({ result, chart, onChange }: ChartSettingsProps) {
       <div className="chart-settings-values">
         <span className="field-label">Plot</span>
         {numeric.length === 0 ? (
-          <span className="muted small">No numeric columns. The result shows as a table.</span>
+          <span className="muted small">No numeric columns to chart.</span>
         ) : (
           numeric.map((c) => (
             <label key={c.name} className="checkbox">

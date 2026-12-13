@@ -7,6 +7,7 @@ import {
   chartKindLabels,
   fitChartConfig,
   formatValue,
+  hasChart,
   toSeries,
   type AnalysisResult,
   type ChartConfig,
@@ -101,29 +102,31 @@ function AnalysisResults({ analysis, result, onChartChange }: { analysis: Analys
         </div>
       )}
 
-      <section className="panel">
-        <div className="row panel-heading-row">
-          <h2>Over Time</h2>
-          {kinds.length > 1 && (
-            <div className="chart-kinds" role="group" aria-label="Chart type">
-              {kinds.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className={`btn btn-sm ${chart.kind === kind ? 'btn-primary' : 'btn-secondary'}`}
-                  aria-pressed={chart.kind === kind}
-                  onClick={() => onChartChange({ ...chart, kind })}
-                >
-                  {chartKindLabels[kind]}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-        <Suspense fallback={<p className="muted" role="status">Loading chart…</p>}>
-          <AnalysisChart result={result} chart={chart} title={analysis.title} />
-        </Suspense>
-      </section>
+      {hasChart(chart) && (
+        <section className="panel">
+          <div className="row panel-heading-row">
+            <h2>Over Time</h2>
+            {kinds.length > 1 && (
+              <div className="chart-kinds" role="group" aria-label="Chart type">
+                {kinds.map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className={`btn btn-sm ${chart.kind === kind ? 'btn-primary' : 'btn-secondary'}`}
+                    aria-pressed={chart.kind === kind}
+                    onClick={() => onChartChange({ ...chart, kind })}
+                  >
+                    {chartKindLabels[kind]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <Suspense fallback={<p className="muted" role="status">Loading chart…</p>}>
+            <AnalysisChart result={result} chart={chart} title={analysis.title} />
+          </Suspense>
+        </section>
+      )}
 
       <section className="panel">
         <h2>Data</h2>

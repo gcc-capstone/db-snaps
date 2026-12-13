@@ -2,9 +2,10 @@ import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { DatabaseActions } from '../App'
 import ChartSettings from '../components/ChartSettings'
+import ResultTable from '../components/ResultTable'
 import SchemaBrowser from '../components/SchemaBrowser'
 import SqlAssistant from '../components/SqlAssistant'
-import { inferChartConfig, type ChartConfig, type Unit } from '../data/analysisResult'
+import { hasChart, inferChartConfig, type ChartConfig, type Unit } from '../data/analysisResult'
 import { customSqlType, type Analysis, type TrackedDatabase } from '../data/mockData'
 import { findReferencedColumns, validateSql, type SqlValidation } from '../data/sqlTools'
 import { mergeTracked, sampleTables, type TrackedTables } from '../data/sampleTables'
@@ -221,6 +222,11 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
                       </p>
                       {preview.result.rows.length === 0 ? (
                         <p className="muted">The query returned no rows yet. The chart fills in as snapshots are taken.</p>
+                      ) : !hasChart(chart) ? (
+                        <>
+                          <p className="muted">The query has no numeric columns to chart, so the analysis will show its rows as a table.</p>
+                          <ResultTable result={preview.result} chart={chart} caption="Query preview" />
+                        </>
                       ) : (
                         <Suspense fallback={<p className="muted" role="status">Loading chart…</p>}>
                           <AnalysisChart result={preview.result} chart={chart} title={title.trim() || defaultTitle} />

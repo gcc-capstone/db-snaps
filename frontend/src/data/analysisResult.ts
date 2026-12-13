@@ -17,7 +17,8 @@ export type AnalysisResult = {
 
 export type Unit = '%' | ''
 
-export type ChartKind = 'line' | 'bar' | 'stacked-bar' | 'pie' | 'table'
+// No 'table' kind: the analysis page always shows the data table under the chart.
+export type ChartKind = 'line' | 'bar' | 'stacked-bar' | 'pie'
 
 export type ChartConfig = {
   kind: ChartKind
@@ -35,7 +36,6 @@ export const chartKindLabels: Record<ChartKind, string> = {
   bar: 'Bar',
   'stacked-bar': 'Stacked bar',
   pie: 'Pie',
-  table: 'Table',
 }
 
 export type DataPoint = { label: string; value: number }
@@ -82,11 +82,12 @@ export function inferChartConfig(result: AnalysisResult, unit: Unit = ''): Chart
     columns.find((c) => c.name.toLowerCase() === 'label') ??
     columns.find((c) => c.type === 'string') ??
     columns[0]
-  if (!x) return { kind: 'table', x: '', y: [], unit }
+  // No numeric columns means nothing to plot (y is empty); pages then show only the data table.
+  if (!x) return { kind: 'line', x: '', y: [], unit }
 
   const y = columns.filter((c) => c !== x && c.type === 'number').map((c) => c.name)
   const series = columns.find((c) => c !== x && c.type === 'string')?.name
-  if (y.length === 0) return { kind: 'table', x: x.name, y: [], unit }
+  if (y.length === 0) return { kind: 'line', x: x.name, y: [], unit }
 
   const overTime = x.type === 'date'
   const kind = series && y.length === 1 ? (overTime ? 'line' : 'stacked-bar') : overTime ? 'line' : 'bar'
@@ -97,7 +98,7 @@ export function inferChartConfig(result: AnalysisResult, unit: Unit = ''): Chart
 export function fitChartConfig(result: AnalysisResult, chart: ChartConfig): ChartConfig {
   const names = new Set(result.columns.map((c) => c.name))
   const fits = names.has(chart.x) && chart.y.length > 0 && chart.y.every((y) => names.has(y)) && (!chart.series || names.has(chart.series))
-  return fits || chart.kind === 'table' ? chart : { ...inferChartConfig(result, chart.unit), kind: chart.kind }
+  return fits ? chart : { ...inferChartConfig(result, chart.unit), kind: chart.kind }
 }
 
 // ---- Reading a result for charts ----
@@ -173,10 +174,15 @@ export function isTimeSeries(result: AnalysisResult, chart: ChartConfig): boolea
   return !chart.series && chart.y.length > 0 && result.columns.find((c) => c.name === chart.x)?.type === 'date'
 }
 
-// Kinds that can draw a chart config. Table always works; stacking and pie need several parts to compare
+// Whether there is anything to plot: at least one numeric column on y.
+export function hasChart(chart: ChartConfig): boolean {
+  return chart.y.length > 0
+}
+
+// Kinds that can draw a chart config (none without numbers). Stacking and pie need several parts to compare
 // (a two-slice pie of one percent and its remainder says less than the line does).
 export function availableKinds(chart: ChartConfig): ChartKind[] {
-  if (chart.y.length === 0) return ['table']
+  if (!hasChart(chart)) return []
   const parts = chart.series !== undefined || chart.y.length > 1
-  return parts ? ['line', 'bar', 'stacked-bar', 'pie', 'table'] : ['line', 'bar', 'table']
+  return parts ? ['line', 'bar', 'stacked-bar', 'pie'] : ['line', 'bar']
 }
