@@ -1,5 +1,6 @@
 import { Link, useParams } from 'react-router'
 import Sparkline from '../components/Sparkline'
+import { toSeries } from '../data/analysisResult'
 import {
   analysisTypes,
   formatValue,
@@ -41,7 +42,8 @@ function DatabaseDashboard({ databases }: { databases: TrackedDatabase[] }) {
 }
 
 function AnalysisCard({ analysis }: { analysis: Analysis }) {
-  const { points, unit } = analysis
+  const points = analysis.result ? toSeries(analysis.result, analysis.chart) : []
+  const { unit } = analysis.chart
   const latest = points[points.length - 1]
   const previous = points[points.length - 2]
   const change = latest && previous ? latest.value - previous.value : 0

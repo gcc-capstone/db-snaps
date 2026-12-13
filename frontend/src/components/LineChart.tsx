@@ -1,5 +1,5 @@
 import { useState, type MouseEvent } from 'react'
-import { formatValue, type Analysis } from '../data/mockData'
+import { formatValue, type DataPoint, type Unit } from '../data/analysisResult'
 
 const width = 640
 const height = 280
@@ -14,9 +14,8 @@ function niceRange(values: number[]): [number, number] {
 }
 
 // Single-series line chart with a hover crosshair and tooltip. Plain SVG, no chart library.
-function LineChart({ analysis }: { analysis: Analysis }) {
+function LineChart({ points, unit, title }: { points: DataPoint[]; unit: Unit; title: string }) {
   const [hovered, setHovered] = useState<number | null>(null)
-  const { points, unit, title } = analysis
   const [yMin, yMax] = niceRange(points.map((p) => p.value))
   const plotWidth = width - pad.left - pad.right
   const plotHeight = height - pad.top - pad.bottom

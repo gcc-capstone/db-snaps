@@ -1,6 +1,9 @@
 // Mock data for the dummy UI. Nothing here talks to a real database or API.
 
+import { formatValue, normalizeResult, type AnalysisResult, type ChartConfig, type Unit } from './analysisResult'
 import { allColumns, type TrackedTables } from './sampleTables'
+
+export { formatValue }
 
 // all: every column of every table, including ones added to the database later.
 // on-demand: start empty; creating an analysis starts tracking the columns its query uses.
@@ -12,18 +15,26 @@ export type SnapshotFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 // How long a snapshot is kept before it is deleted (its TTL).
 export type SnapshotRetention = '3-months' | '6-months' | '1-year' | '2-years' | '5-years' | 'forever'
 
-export type DataPoint = {
-  label: string
-  value: number
+// Setup for a built-in analysis type: which table and column it measures,
+// and for Category Share the value to count (leave it out to see every value's share).
+export type AnalysisParams = {
+  table: string
+  column?: string
+  value?: string
 }
 
 export type Analysis = {
   id: string
   typeId: string
   title: string
-  unit: '%' | ''
-  points: DataPoint[]
+  // How the result is drawn. Built-in types set it; custom SQL infers it from the result columns.
+  chart: ChartConfig
+  // Built-in types only.
+  params?: AnalysisParams
+  // Custom SQL only.
   query?: string
+  // TEMPORARY: generated sample numbers, until the analysis runs its query through a SnapshotQueryRunner.
+  result?: AnalysisResult
 }
 
 export type Snapshot = {
@@ -78,7 +89,7 @@ export type AnalysisType = {
   id: string
   name: string
   description: string
-  unit: '%' | ''
+  unit: Unit
 }
 
 export const frequencyLabels: Record<SnapshotFrequency, string> = {
@@ -134,8 +145,13 @@ export const analysisTypes: AnalysisType[] = [
 
 const years = ['2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026']
 
-function series(values: number[]): DataPoint[] {
-  return values.map((value, i) => ({ label: years[i], value }))
+// TEMPORARY: a one-value-per-year result, until analyses run real queries.
+function yearlyResult(values: number[]): AnalysisResult {
+  return normalizeResult(['snapshot_year', 'value'], values.map((value, i) => [Number(years[i]), value]))
+}
+
+export function yearlyChart(unit: Unit): ChartConfig {
+  return { kind: 'line', x: 'snapshot_year', y: ['value'], unit }
 }
 
 // Generates believable sample data for a newly added analysis.
@@ -144,7 +160,7 @@ export function sampleAnalysis(type: AnalysisType, id: string): Analysis {
   const base = type.unit === '%' ? 30 + (seed % 40) : 500 + (seed % 2000)
   const step = type.unit === '%' ? 4 : base * 0.04
   const values = years.map((_, i) => Math.max(0, Math.round(base + Math.sin(seed + i) * step * 2 + i * step * 0.5)))
-  return { id, typeId: type.id, title: type.name, unit: type.unit, points: series(values) }
+  return { id, typeId: type.id, title: type.name, chart: yearlyChart(type.unit), result: yearlyResult(values) }
 }
 
 // What the sample databases already track: the columns their analyses rely on.
@@ -171,8 +187,9 @@ export const initialDatabases: TrackedDatabase[] = [
         id: 'partner-a-count',
         typeId: 'record-count',
         title: 'Total Students',
-        unit: '',
-        points: series([3980, 4010, 4055, 4030, 4090, 4120, 4101, 4136]),
+        params: { table: 'students' },
+        chart: yearlyChart(''),
+        result: yearlyResult([3980, 4010, 4055, 4030, 4090, 4120, 4101, 4136]),
       },
     ],
   },
@@ -180,8 +197,4 @@ export const initialDatabases: TrackedDatabase[] = [
 
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-}
-
-export function formatValue(value: number, unit: Analysis['unit']): string {
-  return `${value.toLocaleString()}${unit}`
 }

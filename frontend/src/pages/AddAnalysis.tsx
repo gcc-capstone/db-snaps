@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { DatabaseActions } from '../App'
 import SchemaBrowser from '../components/SchemaBrowser'
 import SqlAssistant from '../components/SqlAssistant'
-import { customSqlType, sampleAnalysis } from '../data/mockData'
+import { customSqlType, sampleAnalysis, yearlyChart, type Analysis } from '../data/mockData'
 import { findReferencedColumns, validateSql, type SqlValidation } from '../data/sqlTools'
 import { mergeTracked, sampleTables, type TrackedTables } from '../data/sampleTables'
 import NotFound from './NotFound'
@@ -75,15 +75,17 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
   const handleCreate = (event: FormEvent) => {
     event.preventDefault()
     if (!passed) return
-    const analysis = {
-      ...sampleAnalysis(customSqlType, `${customSqlType.id}-${Date.now()}`),
-      // Seeded by the query text, so the same query always shows the same sample data.
-      // A database with no snapshots yet has nothing to show.
-      points: database.snapshotCount > 0 ? sampleAnalysis(customSqlType, trimmedQuery).points : [],
-      // Queries that work out a percentage (as the assistant writes them) show their values as percents.
-      unit: /100\.0\s*\*/.test(trimmedQuery) ? ('%' as const) : customSqlType.unit,
+    // Queries that work out a percentage (as the assistant writes them) show their values as percents.
+    const unit = /100\.0\s*\*/.test(trimmedQuery) ? '%' : customSqlType.unit
+    const analysis: Analysis = {
+      id: `${customSqlType.id}-${Date.now()}`,
+      typeId: customSqlType.id,
       title: title.trim() || 'Custom Query',
       query: trimmedQuery,
+      chart: yearlyChart(unit),
+      // Seeded by the query text, so the same query always shows the same sample data.
+      // A database with no snapshots yet has nothing to show.
+      result: database.snapshotCount > 0 ? sampleAnalysis(customSqlType, trimmedQuery).result : undefined,
     }
     const trackedTables = onDemand ? mergeTracked(database.trackedTables, newColumns) : database.trackedTables
     onUpdate({ ...database, trackedTables, analyses: [...database.analyses, analysis] })

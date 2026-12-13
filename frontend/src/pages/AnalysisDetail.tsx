@@ -1,5 +1,6 @@
 import { useParams } from 'react-router'
 import LineChart from '../components/LineChart'
+import { toSeries } from '../data/analysisResult'
 import { analysisTypes, formatValue, frequencyLabels, type TrackedDatabase } from '../data/mockData'
 import NotFound from './NotFound'
 
@@ -11,7 +12,9 @@ function AnalysisDetail({ databases }: { databases: TrackedDatabase[] }) {
   if (!database || !analysis) return <NotFound />
 
   const type = analysisTypes.find((t) => t.id === analysis.typeId)
-  const values = analysis.points.map((p) => p.value)
+  const points = analysis.result ? toSeries(analysis.result, analysis.chart) : []
+  const unit = analysis.chart.unit ?? ''
+  const values = points.map((p) => p.value)
   const summary = [
     { label: 'Latest', value: values[values.length - 1] },
     { label: 'Highest', value: Math.max(...values) },
@@ -28,7 +31,7 @@ function AnalysisDetail({ databases }: { databases: TrackedDatabase[] }) {
       </div>
       {type && <p className="muted">{type.description}</p>}
 
-      {analysis.points.length === 0 ? (
+      {points.length === 0 ? (
         <div className="panel empty-state">
           <h3>No data yet</h3>
           <p className="muted">
@@ -42,14 +45,14 @@ function AnalysisDetail({ databases }: { databases: TrackedDatabase[] }) {
             {summary.map((item) => (
               <div className="stat" key={item.label}>
                 <span className="stat-label">{item.label}</span>
-                <span className="stat-value">{formatValue(item.value, analysis.unit)}</span>
+                <span className="stat-value">{formatValue(item.value, unit)}</span>
               </div>
             ))}
           </div>
 
           <section className="panel">
             <h2>Over Time</h2>
-            <LineChart analysis={analysis} />
+            <LineChart points={points} unit={unit} title={analysis.title} />
           </section>
 
           <section className="panel">
@@ -64,12 +67,12 @@ function AnalysisDetail({ databases }: { databases: TrackedDatabase[] }) {
                   </tr>
                 </thead>
                 <tbody>
-                  {analysis.points.map((point, i) => {
-                    const change = i === 0 ? null : point.value - analysis.points[i - 1].value
+                  {points.map((point, i) => {
+                    const change = i === 0 ? null : point.value - points[i - 1].value
                     return (
                       <tr key={point.label}>
                         <td>{point.label}</td>
-                        <td>{formatValue(point.value, analysis.unit)}</td>
+                        <td>{formatValue(point.value, unit)}</td>
                         <td>{change === null ? '—' : `${change > 0 ? '+' : ''}${change.toLocaleString()}`}</td>
                       </tr>
                     )
