@@ -1,5 +1,5 @@
 import { useParams } from 'react-router'
-import LineChart from '../components/LineChart'
+import AnalysisChart from '../components/AnalysisChart'
 import { toSeries } from '../data/analysisResult'
 import { analysisTypes, formatValue, frequencyLabels, type TrackedDatabase } from '../data/mockData'
 import NotFound from './NotFound'
@@ -52,7 +52,7 @@ function AnalysisDetail({ databases }: { databases: TrackedDatabase[] }) {
 
           <section className="panel">
             <h2>Over Time</h2>
-            <LineChart points={points} unit={unit} title={analysis.title} />
+            {analysis.result && <AnalysisChart result={analysis.result} chart={analysis.chart} title={analysis.title} />}
           </section>
 
           <section className="panel">

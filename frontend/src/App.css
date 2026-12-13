@@ -450,30 +450,52 @@ select:focus-visible,
   background: var(--color-paper);
 }
 
-/* Line chart */
+/* Charts (AnalysisChart) */
 .chart {
   margin: 0;
+}
+
+.chart-note {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}
+
+/* Recharts positions its own tooltip, so the static variant drops the manual offset. */
+.chart-tooltip.chart-tooltip-static {
+  position: static;
+  transform: none;
+  gap: 2px;
+}
+
+.chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chart-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.chart-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.table .numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 .chart-plot {
   position: relative;
 }
 
-.chart-plot svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
 
-.chart-grid {
-  stroke: var(--color-mist);
-  stroke-width: 1;
-}
 
-.chart-axis {
-  fill: var(--color-slate);
-  font-size: 12px;
-}
 
 .chart-line {
   fill: none;
@@ -482,16 +504,7 @@ select:focus-visible,
   stroke-linejoin: round;
 }
 
-.chart-point {
-  fill: var(--color-navy);
-  stroke: var(--color-white);
-  stroke-width: 2;
-}
 
-.chart-crosshair {
-  stroke: var(--color-slate);
-  stroke-dasharray: 4 4;
-}
 
 .chart-tooltip {
   position: absolute;

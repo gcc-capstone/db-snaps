@@ -159,3 +159,23 @@ export function formatCell(value: Cell, type?: ColumnType, unit: Unit = ''): str
   if (typeof value === 'number' && type !== 'date') return formatValue(value, unit)
   return String(value)
 }
+
+// Readable header for a result column: snapshot_year -> "Year", retention_pct -> "Retention %".
+export function columnLabel(name: string): string {
+  if (name === 'snapshot_year') return 'Year'
+  const words = name.replace(/_pct$/, ' %').replace(/_/g, ' ').trim()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+// Whether a chart is a single line over time, where a "change from the previous row" makes sense.
+export function isTimeSeries(result: AnalysisResult, chart: ChartConfig): boolean {
+  return !chart.series && chart.y.length > 0 && result.columns.find((c) => c.name === chart.x)?.type === 'date'
+}
+
+// Kinds that can draw a chart config. Table always works; stacking and pie need several parts to compare
+// (a two-slice pie of one percent and its remainder says less than the line does).
+export function availableKinds(chart: ChartConfig): ChartKind[] {
+  if (chart.y.length === 0) return ['table']
+  const parts = chart.series !== undefined || chart.y.length > 1
+  return parts ? ['line', 'bar', 'stacked-bar', 'pie', 'table'] : ['line', 'bar', 'table']
+}

@@ -17,6 +17,17 @@
   --color-danger: #b3261e;
   --color-white: #ffffff;
 
+  /* Chart series colors, in fixed order (validated for color-blind separation on white).
+     Single-series charts use --color-navy instead. */
+  --chart-1: #2a78d6;
+  --chart-2: #eb6834;
+  --chart-3: #1baf7a;
+  --chart-4: #eda100;
+  --chart-5: #e87ba4;
+  --chart-6: #008300;
+  --chart-7: #6250d6;
+  --chart-8: #e34948;
+
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 
   --space-1: 4px;
