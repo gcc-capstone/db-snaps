@@ -1,0 +1,92 @@
+import {
+  availableKinds,
+  chartKindLabels,
+  columnLabel,
+  type AnalysisResult,
+  type ChartConfig,
+  type ChartKind,
+  type Unit,
+} from '../data/analysisResult'
+
+type ChartSettingsProps = {
+  result: AnalysisResult
+  chart: ChartConfig
+  onChange: (chart: ChartConfig) => void
+}
+
+// Lets the user override the chart inferred from a result: which column goes on x, which numbers are plotted,
+// an optional column to split by, the chart type and the unit.
+function ChartSettings({ result, chart, onChange }: ChartSettingsProps) {
+  const numeric = result.columns.filter((c) => c.type === 'number' && c.name !== chart.x)
+  const splittable = result.columns.filter((c) => c.type === 'string' && c.name !== chart.x)
+  const kinds = availableKinds(chart)
+
+  // Keeps the config consistent after a change: y never includes x or the split column, and the kind stays available.
+  const update = (next: ChartConfig) => {
+    const y = next.y.filter((name) => name !== next.x && name !== next.series)
+    const fixed = { ...next, y }
+    onChange(availableKinds(fixed).includes(fixed.kind) ? fixed : { ...fixed, kind: availableKinds(fixed)[0] })
+  }
+
+  const toggleY = (name: string) =>
+    update({ ...chart, y: chart.y.includes(name) ? chart.y.filter((y) => y !== name) : [...chart.y, name] })
+
+  return (
+    <fieldset className="chart-settings">
+      <legend className="field-label">Chart</legend>
+      <div className="chart-settings-grid">
+        <label className="field">
+          <span className="field-label">Type</span>
+          <select value={chart.kind} onChange={(e) => update({ ...chart, kind: e.target.value as ChartKind })}>
+            {kinds.map((kind) => (
+              <option key={kind} value={kind}>{chartKindLabels[kind]}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Across (x axis)</span>
+          <select value={chart.x} onChange={(e) => update({ ...chart, x: e.target.value })}>
+            {result.columns.map((c) => (
+              <option key={c.name} value={c.name}>{columnLabel(c.name)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Split by</span>
+          <select
+            value={chart.series ?? ''}
+            onChange={(e) => update({ ...chart, series: e.target.value || undefined })}
+            disabled={splittable.length === 0}
+          >
+            <option value="">Nothing</option>
+            {splittable.map((c) => (
+              <option key={c.name} value={c.name}>{columnLabel(c.name)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span className="field-label">Values are</span>
+          <select value={chart.unit ?? ''} onChange={(e) => update({ ...chart, unit: e.target.value as Unit })}>
+            <option value="">Numbers</option>
+            <option value="%">Percents</option>
+          </select>
+        </label>
+      </div>
+      <div className="chart-settings-values">
+        <span className="field-label">Plot</span>
+        {numeric.length === 0 ? (
+          <span className="muted small">No numeric columns. The result shows as a table.</span>
+        ) : (
+          numeric.map((c) => (
+            <label key={c.name} className="checkbox">
+              <input type="checkbox" checked={chart.y.includes(c.name)} onChange={() => toggleY(c.name)} />
+              <span>{columnLabel(c.name)}</span>
+            </label>
+          ))
+        )}
+      </div>
+    </fieldset>
+  )
+}
+
+export default ChartSettings

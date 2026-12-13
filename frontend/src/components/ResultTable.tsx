@@ -33,11 +33,11 @@ function ResultTable({ result, chart, caption, showChange = true }: ResultTableP
         <thead>
           <tr>
             {result.columns.map((c) => (
-              <th key={c.name} scope="col" className={c.type === 'number' ? 'numeric' : undefined}>
+              <th key={c.name} scope="col" className={c.type === 'number' ? 'num' : undefined}>
                 {columnLabel(c.name)}
               </th>
             ))}
-            {changeColumn && <th scope="col" className="numeric">Change</th>}
+            {changeColumn && <th scope="col" className="num">Change</th>}
           </tr>
         </thead>
         <tbody>
@@ -48,12 +48,12 @@ function ResultTable({ result, chart, caption, showChange = true }: ResultTableP
             return (
               <tr key={i}>
                 {result.columns.map((c) => (
-                  <td key={c.name} className={c.type === 'number' ? 'numeric' : undefined}>
+                  <td key={c.name} className={c.type === 'number' ? 'num' : undefined}>
                     {formatCell(row[c.name], c.type, unitFor(c.name))}
                   </td>
                 ))}
                 {changeColumn && (
-                  <td className="numeric">
+                  <td className="num">
                     {change === null ? '—' : `${change > 0 ? '+' : ''}${formatValue(change, unit === '%' ? '' : unit)}${unit === '%' ? ' pts' : ''}`}
                   </td>
                 )}

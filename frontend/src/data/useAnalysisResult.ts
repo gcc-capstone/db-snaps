@@ -4,6 +4,7 @@ import type { Analysis, TrackedDatabase } from './mockData'
 import { QueryError, runAnalysis, runnerFor } from './queryRunner'
 
 export type AnalysisState =
+  | { status: 'idle' }
   | { status: 'loading' }
   | { status: 'error'; error: QueryError }
   | { status: 'ready'; result: AnalysisResult }
@@ -12,7 +13,10 @@ export type AnalysisState =
 // Keyed by everything that changes the answer: the database's snapshots and tracked columns, and the analysis setup.
 const cache = new Map<string, Promise<AnalysisResult>>()
 
-function cacheKey(database: TrackedDatabase, analysis: Pick<Analysis, 'typeId' | 'params' | 'query'>): string {
+type AnalysisSetup = Pick<Analysis, 'typeId' | 'params' | 'query'>
+
+function cacheKey(database: TrackedDatabase, analysis: AnalysisSetup | null): string | null {
+  if (!analysis) return null
   return JSON.stringify([
     database.id,
     database.snapshotCount,
@@ -30,9 +34,10 @@ function toQueryError(error: unknown): QueryError {
 }
 
 // Runs an analysis (or reuses a cached run) and reports loading, error or ready. `retry` runs it again after an error.
+// Pass null to run nothing yet (status 'idle'), e.g. while a new analysis is still being set up.
 export function useAnalysisResult(
   database: TrackedDatabase,
-  analysis: Pick<Analysis, 'typeId' | 'params' | 'query'>,
+  analysis: AnalysisSetup | null,
 ): AnalysisState & { retry: () => void } {
   const key = cacheKey(database, analysis)
   const [attempt, setAttempt] = useState(0)
@@ -41,6 +46,7 @@ export function useAnalysisResult(
   const [settled, setSettled] = useState<{ runKey: string; state: AnalysisState } | null>(null)
 
   useEffect(() => {
+    if (key === null || analysis === null) return
     let current = true
     let promise = cache.get(key)
     if (!promise) {
@@ -59,6 +65,6 @@ export function useAnalysisResult(
     // `key` covers everything in database and analysis that changes the result.
   }, [runKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const state: AnalysisState = settled?.runKey === runKey ? settled.state : { status: 'loading' }
+  const state: AnalysisState = key === null ? { status: 'idle' } : settled?.runKey === runKey ? settled.state : { status: 'loading' }
   return { ...state, retry: () => setAttempt((n) => n + 1) }
 }
