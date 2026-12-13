@@ -1,15 +1,28 @@
-import { columnLabel, formatCell, formatValue, isTimeSeries, type AnalysisResult, type ChartConfig } from '../data/analysisResult'
+import { columnLabel, formatCell, formatValue, isTimeSeries, toChartData, type AnalysisResult, type ChartConfig } from '../data/analysisResult'
 
 type ResultTableProps = {
   result: AnalysisResult
   chart: ChartConfig
   caption?: string
+  // The Change column, on by default for time series.
+  showChange?: boolean
 }
 
 // Every column and row of a result. For a time series, adds the change in the chart's first y column.
-function ResultTable({ result, chart, caption }: ResultTableProps) {
+// A result split into series (year, major, share) is shown pivoted: one row per year, one column per major.
+function ResultTable({ result, chart, caption, showChange = true }: ResultTableProps) {
+  if (chart.series && chart.y.length > 0 && result.columns.some((c) => c.name === chart.series)) {
+    const data = toChartData(result, chart)
+    const xType = result.columns.find((c) => c.name === chart.x)?.type
+    const pivoted: AnalysisResult = {
+      columns: [{ name: chart.x, type: xType ?? 'string' }, ...data.keys.map((k) => ({ name: k, type: 'number' as const }))],
+      rows: data.rows,
+      truncated: result.truncated,
+    }
+    return <ResultTable result={pivoted} chart={{ ...chart, series: undefined, y: data.keys }} caption={caption} showChange={false} />
+  }
   const unit = chart.unit ?? ''
-  const changeColumn = isTimeSeries(result, chart) ? chart.y[0] : null
+  const changeColumn = showChange && isTimeSeries(result, chart) ? chart.y[0] : null
   // Only measured (y) columns get the unit; a count next to a percent stays a plain number.
   const unitFor = (name: string) => (chart.y.includes(name) ? unit : '')
 

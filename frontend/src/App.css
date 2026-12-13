@@ -485,6 +485,31 @@ select:focus-visible,
   gap: var(--space-1);
 }
 
+.panel-heading-row {
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.panel-heading-row h2 {
+  margin: 0;
+}
+
+.query-details summary {
+  cursor: pointer;
+  color: var(--color-steel);
+  font-weight: 600;
+}
+
+.sql-preview {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--color-paper);
+  font-size: 13px;
+}
+
 .table .numeric {
   text-align: right;
   font-variant-numeric: tabular-nums;

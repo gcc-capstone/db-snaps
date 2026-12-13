@@ -42,6 +42,28 @@ function colorFor(index: number, count: number): string {
 
 const axisTick = { fill: 'var(--color-slate)', fontSize: 12 }
 
+// Lines zoom in on their range (padded, rounded to a tidy step) like the original chart, so small changes show.
+// Bars always start at zero, because a bar's length is its value. Stacked percent shares top out at 100%.
+function yDomain(chart: ChartConfig, data: ChartData): [number, number | 'auto'] {
+  if (chart.kind !== 'line') return [0, chart.kind === 'stacked-bar' && chart.unit === '%' && chart.series !== undefined ? 100 : 'auto']
+  const values = data.rows.flatMap((r) => data.keys.map((k) => r[k])).filter((v): v is number => typeof v === 'number')
+  if (values.length === 0) return [0, 'auto']
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const span = max - min || Math.abs(max) || 1
+  const step = 10 ** Math.floor(Math.log10(span))
+  const top = Math.ceil((max + span * 0.2) / step) * step
+  return [Math.max(0, Math.floor((min - span * 0.2) / step) * step), chart.unit === '%' ? Math.min(100, top) : top]
+}
+
+// Legend text stays in the normal text color; the swatch next to it carries the series color.
+// Entries keep series order (Recharts would sort them by name), so they line up with the stack.
+const legendProps = {
+  wrapperStyle: { fontSize: 13 },
+  itemSorter: () => 0,
+  formatter: (value: string) => <span style={{ color: 'var(--color-ink)' }}>{value}</span>,
+}
+
 // Keeps the biggest series (by their total) and adds the rest together as "Other".
 function foldSeries(data: ChartData): ChartData {
   if (data.keys.length <= maxSeries) return data
@@ -101,6 +123,7 @@ function AnalysisChart({ result, chart, title }: AnalysisChartProps) {
 
   const data = foldSeries(toChartData(result, chart))
   const tickFormatter = (value: number) => formatValue(value, unit)
+  const sharesOfWhole = chart.kind === 'stacked-bar' && unit === '%' && chart.series !== undefined
   const showLegend = data.keys.length > 1
   const tooltip = (
     <Tooltip
@@ -111,8 +134,20 @@ function AnalysisChart({ result, chart, title }: AnalysisChartProps) {
   )
   const grid = <CartesianGrid vertical={false} stroke="var(--color-mist)" />
   const xAxis = <XAxis dataKey={chart.x} tick={axisTick} tickLine={false} axisLine={{ stroke: 'var(--color-border)' }} />
-  const yAxis = <YAxis tick={axisTick} tickFormatter={tickFormatter} tickLine={false} axisLine={false} width={64} />
-  const legend = showLegend && <Legend wrapperStyle={{ fontSize: 13, color: 'var(--color-ink)' }} />
+  const yAxis = (
+    <YAxis
+      tick={axisTick}
+      tickFormatter={tickFormatter}
+      tickLine={false}
+      axisLine={false}
+      width={64}
+      domain={yDomain(chart, data)}
+      // Rounded shares can add up to 100.1%; keep the 100% scale and even ticks anyway.
+      allowDataOverflow={sharesOfWhole}
+      ticks={sharesOfWhole ? [0, 25, 50, 75, 100] : undefined}
+    />
+  )
+  const legend = showLegend && <Legend {...legendProps} />
 
   let plot
   if (chart.kind === 'line') {
@@ -173,7 +208,7 @@ function AnalysisChart({ result, chart, title }: AnalysisChartProps) {
     plot = (
       <PieChart margin={{ top: 8, right: 8, bottom: 8, left: 8 }}>
         <Tooltip content={(props) => <ChartTooltip {...props} unit={unit} />} isAnimationActive={false} />
-        <Legend wrapperStyle={{ fontSize: 13, color: 'var(--color-ink)' }} />
+        <Legend {...legendProps} />
         <Pie data={slices} dataKey="value" nameKey="name" innerRadius="45%" outerRadius="80%" stroke="var(--color-white)" strokeWidth={2} isAnimationActive={false}>
           {slices.map((s) => (
             <PieSlice key={s.name} fill={s.color} />

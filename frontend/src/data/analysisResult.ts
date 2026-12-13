@@ -144,9 +144,10 @@ function pick(row: Record<string, Cell>, names: string[]): Record<string, Cell> 
 export function toSeries(result: AnalysisResult, chart: ChartConfig): DataPoint[] {
   const y = chart.y[0]
   if (!y || chart.series) return []
+  const xType = result.columns.find((c) => c.name === chart.x)?.type
   return result.rows
     .filter((r) => typeof r[y] === 'number')
-    .map((r) => ({ label: formatCell(r[chart.x]), value: r[y] as number }))
+    .map((r) => ({ label: formatCell(r[chart.x], xType), value: r[y] as number }))
 }
 
 export function formatValue(value: number, unit: Unit = ''): string {

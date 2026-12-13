@@ -1,6 +1,7 @@
 // Mock data for the dummy UI. Nothing here talks to a real database or API.
 
-import { formatValue, normalizeResult, type AnalysisResult, type ChartConfig, type Unit } from './analysisResult'
+import { defaultChart } from './analysisQueries'
+import { formatValue, type ChartConfig, type Unit } from './analysisResult'
 import { allColumns, type TrackedTables } from './sampleTables'
 
 export { formatValue }
@@ -33,8 +34,6 @@ export type Analysis = {
   params?: AnalysisParams
   // Custom SQL only.
   query?: string
-  // TEMPORARY: generated sample numbers, until the analysis runs its query through a SnapshotQueryRunner.
-  result?: AnalysisResult
 }
 
 export type Snapshot = {
@@ -143,30 +142,14 @@ export const analysisTypes: AnalysisType[] = [
   customSqlType,
 ]
 
-const years = ['2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026']
-
-// TEMPORARY: a one-value-per-year result, until analyses run real queries.
-function yearlyResult(values: number[]): AnalysisResult {
-  return normalizeResult(['snapshot_year', 'value'], values.map((value, i) => [Number(years[i]), value]))
-}
-
-export function yearlyChart(unit: Unit): ChartConfig {
-  return { kind: 'line', x: 'snapshot_year', y: ['value'], unit }
-}
-
-// Generates believable sample data for a newly added analysis.
-export function sampleAnalysis(type: AnalysisType, id: string): Analysis {
-  const seed = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0)
-  const base = type.unit === '%' ? 30 + (seed % 40) : 500 + (seed % 2000)
-  const step = type.unit === '%' ? 4 : base * 0.04
-  const values = years.map((_, i) => Math.max(0, Math.round(base + Math.sin(seed + i) * step * 2 + i * step * 0.5)))
-  return { id, typeId: type.id, title: type.name, chart: yearlyChart(type.unit), result: yearlyResult(values) }
-}
-
 // What the sample databases already track: the columns their analyses rely on.
 const sampleTrackedTables: TrackedTables = {
   students: ['student_id', 'major', 'class_year', 'status', 'gpa'],
   major_changes: ['change_id', 'student_id', 'from_major', 'to_major', 'changed_year'],
+}
+
+function builtIn(id: string, typeId: string, title: string, params: AnalysisParams): Analysis {
+  return { id, typeId, title, params, chart: defaultChart(typeId, params) }
 }
 
 export const initialDatabases: TrackedDatabase[] = [
@@ -184,14 +167,11 @@ export const initialDatabases: TrackedDatabase[] = [
     snapshotCount: 8,
     lastSnapshotAt: '2026-09-28T06:00:00Z',
     analyses: [
-      {
-        id: 'partner-a-count',
-        typeId: 'record-count',
-        title: 'Total Students',
-        params: { table: 'students' },
-        chart: yearlyChart(''),
-        result: yearlyResult([3980, 4010, 4055, 4030, 4090, 4120, 4101, 4136]),
-      },
+      builtIn('partner-a-count', 'record-count', 'Total Students', { table: 'students' }),
+      builtIn('partner-a-cs-share', 'category-share', 'Computer Science Share', { table: 'students', column: 'major', value: 'Computer Science' }),
+      builtIn('partner-a-majors', 'category-share', 'Students by Major', { table: 'students', column: 'major' }),
+      builtIn('partner-a-major-retention', 'retention', 'Major Retention', { table: 'students', column: 'major' }),
+      builtIn('partner-a-changes', 'change-count', 'Student Record Changes', { table: 'students' }),
     ],
   },
 ]

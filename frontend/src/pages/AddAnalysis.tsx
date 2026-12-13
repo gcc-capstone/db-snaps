@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import type { DatabaseActions } from '../App'
 import SchemaBrowser from '../components/SchemaBrowser'
 import SqlAssistant from '../components/SqlAssistant'
-import { customSqlType, sampleAnalysis, yearlyChart, type Analysis } from '../data/mockData'
+import { customSqlType, type Analysis } from '../data/mockData'
 import { findReferencedColumns, validateSql, type SqlValidation } from '../data/sqlTools'
 import { mergeTracked, sampleTables, type TrackedTables } from '../data/sampleTables'
 import NotFound from './NotFound'
@@ -82,10 +82,8 @@ function AddAnalysis({ databases, onUpdate }: DatabaseActions) {
       typeId: customSqlType.id,
       title: title.trim() || 'Custom Query',
       query: trimmedQuery,
-      chart: yearlyChart(unit),
-      // Seeded by the query text, so the same query always shows the same sample data.
-      // A database with no snapshots yet has nothing to show.
-      result: database.snapshotCount > 0 ? sampleAnalysis(customSqlType, trimmedQuery).result : undefined,
+      // The label/value convention from the editor hint. If the result has other columns, the detail page infers them.
+      chart: { kind: 'line', x: 'label', y: ['value'], unit },
     }
     const trackedTables = onDemand ? mergeTracked(database.trackedTables, newColumns) : database.trackedTables
     onUpdate({ ...database, trackedTables, analyses: [...database.analyses, analysis] })
