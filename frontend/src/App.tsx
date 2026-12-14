@@ -60,7 +60,7 @@ function App() {
           <Route index element={<DatabaseDashboard databases={databases} />} />
           <Route path="settings" element={<DatabaseSettings {...actions} />} />
           <Route path="analyses/new" element={<AddAnalysis {...actions} />} />
-          <Route path="analyses/:analysisId" element={<AnalysisDetail databases={databases} />} />
+          <Route path="analyses/:analysisId" element={<AnalysisDetail databases={databases} onUpdate={actions.onUpdate} />} />
           <Route path="snapshots" element={<Snapshots databases={databases} />} />
         </Route>
         <Route path="/style" element={<StyleReference />} />

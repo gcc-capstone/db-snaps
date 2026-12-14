@@ -1,4 +1,4 @@
-import type { DataPoint } from '../data/mockData'
+import type { DataPoint } from '../data/analysisResult'
 
 const width = 240
 const height = 56

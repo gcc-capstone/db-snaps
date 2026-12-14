@@ -450,30 +450,105 @@ select:focus-visible,
   background: var(--color-paper);
 }
 
-/* Line chart */
+/* Charts (AnalysisChart) */
 .chart {
   margin: 0;
+}
+
+.chart-note {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}
+
+/* Recharts positions its own tooltip, so the static variant drops the manual offset. */
+.chart-tooltip.chart-tooltip-static {
+  position: static;
+  transform: none;
+  gap: 2px;
+}
+
+.chart-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chart-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-mist);
+}
+
+.chart-settings {
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.chart-settings legend {
+  padding: 0 var(--space-1);
+}
+
+.chart-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: var(--space-3);
+}
+
+.chart-settings-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.chart-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.panel-heading-row {
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space-3);
+}
+
+.panel-heading-row h2 {
+  margin: 0;
+}
+
+.query-details summary {
+  cursor: pointer;
+  color: var(--color-steel);
+  font-weight: 600;
+}
+
+.sql-preview {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  border-radius: var(--radius);
+  background: var(--color-paper);
+  font-size: 13px;
 }
 
 .chart-plot {
   position: relative;
 }
 
-.chart-plot svg {
-  display: block;
-  width: 100%;
-  height: auto;
-}
 
-.chart-grid {
-  stroke: var(--color-mist);
-  stroke-width: 1;
-}
 
-.chart-axis {
-  fill: var(--color-slate);
-  font-size: 12px;
-}
 
 .chart-line {
   fill: none;
@@ -482,16 +557,7 @@ select:focus-visible,
   stroke-linejoin: round;
 }
 
-.chart-point {
-  fill: var(--color-navy);
-  stroke: var(--color-white);
-  stroke-width: 2;
-}
 
-.chart-crosshair {
-  stroke: var(--color-slate);
-  stroke-dasharray: 4 4;
-}
 
 .chart-tooltip {
   position: absolute;

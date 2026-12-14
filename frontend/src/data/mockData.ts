@@ -1,6 +1,10 @@
 // Mock data for the dummy UI. Nothing here talks to a real database or API.
 
+import { defaultChart } from './analysisQueries'
+import { formatValue, type ChartConfig, type Unit } from './analysisResult'
 import { allColumns, type TrackedTables } from './sampleTables'
+
+export { formatValue }
 
 // all: every column of every table, including ones added to the database later.
 // on-demand: start empty; creating an analysis starts tracking the columns its query uses.
@@ -12,17 +16,23 @@ export type SnapshotFrequency = 'daily' | 'weekly' | 'monthly' | 'yearly'
 // How long a snapshot is kept before it is deleted (its TTL).
 export type SnapshotRetention = '3-months' | '6-months' | '1-year' | '2-years' | '5-years' | 'forever'
 
-export type DataPoint = {
-  label: string
-  value: number
+// Setup for a built-in analysis type: which table and column it measures,
+// and for Category Share the value to count (leave it out to see every value's share).
+export type AnalysisParams = {
+  table: string
+  column?: string
+  value?: string
 }
 
 export type Analysis = {
   id: string
   typeId: string
   title: string
-  unit: '%' | ''
-  points: DataPoint[]
+  // How the result is drawn. Built-in types set it; custom SQL infers it from the result columns.
+  chart: ChartConfig
+  // Built-in types only.
+  params?: AnalysisParams
+  // Custom SQL only.
   query?: string
 }
 
@@ -78,7 +88,7 @@ export type AnalysisType = {
   id: string
   name: string
   description: string
-  unit: '%' | ''
+  unit: Unit
 }
 
 export const frequencyLabels: Record<SnapshotFrequency, string> = {
@@ -132,25 +142,14 @@ export const analysisTypes: AnalysisType[] = [
   customSqlType,
 ]
 
-const years = ['2019', '2020', '2021', '2022', '2023', '2024', '2025', '2026']
-
-function series(values: number[]): DataPoint[] {
-  return values.map((value, i) => ({ label: years[i], value }))
-}
-
-// Generates believable sample data for a newly added analysis.
-export function sampleAnalysis(type: AnalysisType, id: string): Analysis {
-  const seed = [...id].reduce((sum, char) => sum + char.charCodeAt(0), 0)
-  const base = type.unit === '%' ? 30 + (seed % 40) : 500 + (seed % 2000)
-  const step = type.unit === '%' ? 4 : base * 0.04
-  const values = years.map((_, i) => Math.max(0, Math.round(base + Math.sin(seed + i) * step * 2 + i * step * 0.5)))
-  return { id, typeId: type.id, title: type.name, unit: type.unit, points: series(values) }
-}
-
 // What the sample databases already track: the columns their analyses rely on.
 const sampleTrackedTables: TrackedTables = {
   students: ['student_id', 'major', 'class_year', 'status', 'gpa'],
   major_changes: ['change_id', 'student_id', 'from_major', 'to_major', 'changed_year'],
+}
+
+function builtIn(id: string, typeId: string, title: string, params: AnalysisParams): Analysis {
+  return { id, typeId, title, params, chart: defaultChart(typeId, params) }
 }
 
 export const initialDatabases: TrackedDatabase[] = [
@@ -160,28 +159,23 @@ export const initialDatabases: TrackedDatabase[] = [
     engine: 'SQL Server',
     host: 'sis.partner-a.edu',
     username: 'readonly',
-    frequency: 'weekly',
-    retention: '2-years',
+    // Yearly since 2019, so the sample analyses have several years of history to chart.
+    frequency: 'yearly',
+    retention: 'forever',
     trackingMode: 'custom',
     trackedTables: sampleTrackedTables,
-    snapshotCount: 13,
+    snapshotCount: 8,
     lastSnapshotAt: '2026-09-28T06:00:00Z',
     analyses: [
-      {
-        id: 'partner-a-count',
-        typeId: 'record-count',
-        title: 'Total Students',
-        unit: '',
-        points: series([3980, 4010, 4055, 4030, 4090, 4120, 4101, 4136]),
-      },
+      builtIn('partner-a-count', 'record-count', 'Total Students', { table: 'students' }),
+      builtIn('partner-a-cs-share', 'category-share', 'Computer Science Share', { table: 'students', column: 'major', value: 'Computer Science' }),
+      builtIn('partner-a-majors', 'category-share', 'Students by Major', { table: 'students', column: 'major' }),
+      builtIn('partner-a-major-retention', 'retention', 'Major Retention', { table: 'students', column: 'major' }),
+      builtIn('partner-a-changes', 'change-count', 'Student Record Changes', { table: 'students' }),
     ],
   },
 ]
 
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
-}
-
-export function formatValue(value: number, unit: Analysis['unit']): string {
-  return `${value.toLocaleString()}${unit}`
 }
