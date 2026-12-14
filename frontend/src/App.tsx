@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router'
 import './App.css'
+import { loadBackendDatabases } from './data/apiClient'
 import { jumpToFuture } from './data/demoData'
 import { initialDatabases, type TrackedDatabase } from './data/mockData'
 import AddAnalysis from './pages/AddAnalysis'
@@ -22,8 +23,38 @@ export type DatabaseActions = {
 }
 
 function App() {
-  // In-memory state only; changes reset on page reload.
+  // Partner College starts here. Databases stored in SQLite are loaded from the snapshot server.
   const [databases, setDatabases] = useState(initialDatabases)
+  const [hydrateError, setHydrateError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    loadBackendDatabases()
+      .then((loaded) => {
+        if (cancelled) return
+        setHydrateError(null)
+        setDatabases((current) => {
+          const local = current.filter((database) => !database.backendId)
+          const extras = current.filter(
+            (database) => database.backendId && !loaded.some((item) => item.backendId === database.backendId),
+          )
+          return [
+            ...local,
+            ...loaded.map((hydrated) => {
+              const existing = current.find((database) => database.backendId === hydrated.backendId)
+              return existing ? { ...hydrated, analyses: existing.analyses } : hydrated
+            }),
+            ...extras,
+          ]
+        })
+      })
+      .catch((error: Error) => {
+        if (!cancelled) setHydrateError(error.message)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const actions: DatabaseActions = {
     databases,
@@ -35,7 +66,7 @@ function App() {
   // Presentation only: the MOTUS logo jumps databases added this session years into the future, once each.
   const jumped = useRef(new Set(initialDatabases.map((d) => d.id)))
   const handleJump = () => {
-    const ids = databases.map((d) => d.id).filter((id) => !jumped.current.has(id))
+    const ids = databases.filter((d) => !d.backendId).map((d) => d.id).filter((id) => !jumped.current.has(id))
     ids.forEach((id) => jumped.current.add(id))
     if (ids.length > 0) setDatabases((current) => current.map((d) => (ids.includes(d.id) ? jumpToFuture(d) : d)))
   }
@@ -50,6 +81,11 @@ function App() {
           </ul>
         </nav>
       </header>
+      {hydrateError && (
+        <p className="message message-error nav-banner" role="alert">
+          Saved databases could not be loaded. {hydrateError}
+        </p>
+      )}
 
       <Routes>
         <Route path="/" element={<Home databases={databases} />} />

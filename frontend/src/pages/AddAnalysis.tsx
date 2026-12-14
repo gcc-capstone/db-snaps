@@ -7,6 +7,7 @@ import SchemaBrowser from '../components/SchemaBrowser'
 import SqlAssistant from '../components/SqlAssistant'
 import { hasChart, inferChartConfig, type ChartConfig, type Unit } from '../data/analysisResult'
 import { customSqlType, type Analysis, type TrackedDatabase } from '../data/mockData'
+import { saveTrackedTables } from '../data/apiClient'
 import { findReferencedColumns, validateSql, type SqlValidation } from '../data/sqlTools'
 import { mergeTracked, sampleTables, type TrackedTables } from '../data/sampleTables'
 import { useAnalysisResult } from '../data/useAnalysisResult'
@@ -56,6 +57,8 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
   // A chart the user adjusted, remembered only for the query it was made for.
   const [chartEdit, setChartEdit] = useState<{ forQuery: string; chart: ChartConfig } | null>(null)
   const editorRef = useRef<HTMLTextAreaElement>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const tables = database.tables ?? sampleTables
 
   const trimmedQuery = query.trim()
   const testIsCurrent = tested !== null && tested.query === trimmedQuery
@@ -63,9 +66,9 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
   const onDemand = database.trackingMode === 'on-demand'
   // On-demand databases start tracking whatever the query uses that isn't tracked yet.
   const newColumns: TrackedTables =
-    onDemand && validated ? untracked(findReferencedColumns(trimmedQuery), database.trackedTables) : {}
+    onDemand && validated ? untracked(findReferencedColumns(trimmedQuery, tables), database.trackedTables) : {}
   // The preview runs as if those columns were already tracked.
-  const previewDatabase = onDemand ? { ...database, trackedTables: mergeTracked(database.trackedTables, newColumns) } : database
+  const previewDatabase = onDemand ? { ...database, trackedTables: mergeTracked(database.trackedTables, newColumns, tables) } : database
 
   // Runs once the query passes the read-only checks; idle until then.
   const preview = useAnalysisResult(previewDatabase, validated ? { typeId: customSqlType.id, query: trimmedQuery } : null)
@@ -78,7 +81,7 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
   // A query that ran, or one that can't run only because there are no snapshots yet, can be saved.
   const canCreate = validated && (preview.status === 'ready' || (preview.status === 'error' && preview.error.kind === 'no-snapshots'))
 
-  const handleTest = () => setTested({ query: trimmedQuery, result: validateSql(trimmedQuery) })
+  const handleTest = () => setTested({ query: trimmedQuery, result: validateSql(trimmedQuery, tables) })
 
   // Opens the editor if needed, then scrolls to it and focuses it once it is on screen.
   const openEditor = () => {
@@ -111,7 +114,7 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
     })
   }
 
-  const handleCreate = (event: FormEvent) => {
+  const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
     if (!canCreate) return
     const analysis: Analysis = {
@@ -121,7 +124,15 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
       query: trimmedQuery,
       chart,
     }
-    const trackedTables = onDemand ? mergeTracked(database.trackedTables, newColumns) : database.trackedTables
+    const trackedTables = onDemand ? mergeTracked(database.trackedTables, newColumns, tables) : database.trackedTables
+    if (onDemand && database.backendId && Object.keys(newColumns).length > 0) {
+      try {
+        await saveTrackedTables(database.backendId, trackedTables)
+      } catch (error) {
+        setSaveError((error as Error).message)
+        return
+      }
+    }
     onUpdate({ ...database, trackedTables, analyses: [...database.analyses, analysis] })
     navigate(`/databases/${database.id}/analyses/${analysis.id}`)
   }
@@ -193,7 +204,7 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
                 </div>
 
                 <SchemaBrowser
-                  tables={sampleTables}
+                  tables={tables}
                   trackedTables={database.trackedTables}
                   pendingColumns={newColumns}
                   onInsert={handleInsert}
@@ -257,7 +268,8 @@ function AddAnalysisForm({ database, onUpdate }: { database: TrackedDatabase; on
             )}
             <Link to={`/databases/${database.id}`} className="btn btn-secondary">Cancel</Link>
           </div>
-          {showEditor && !canCreate && <p className="muted small">Test your query successfully to enable Create Analysis.</p>}
+            {showEditor && !canCreate && <p className="muted small">Test your query successfully to enable Create Analysis.</p>}
+            {saveError && <p className="message message-error">{saveError}</p>}
         </form>
       </div>
     </main>

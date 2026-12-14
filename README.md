@@ -23,7 +23,9 @@ Changes are developed on focused branches and merged into protected `main` throu
 
 ## Backend
 
-The backend is a Java 21 / Javalin app in `backend/`. It currently connects to a user's Google Drive and uploads a test file when Add Snapshot is clicked in the frontend.
+`backend/` holds two servers. Run both during development. The frontend sends Google Drive calls to the Java server and snapshot storage to the Node server.
+
+The Java 21 / Javalin app connects a user's Google Drive and uploads a test file when Add Snapshot is clicked on the sample Partner College database.
 
 ```bash
 cd backend
@@ -32,6 +34,16 @@ cp .env.example .env   # first time only, then fill in the Google OAuth credenti
 ```
 
 Setup, testing, and teammate access steps are in `docs/google-drive-connection.md`.
+
+The Node + TypeScript API stores snapshots of a connected source in SQLite and runs the analysis queries against that history. See `backend/README.md`.
+
+```bash
+cd backend
+npm install
+npm start              # serves http://localhost:8080
+```
+
+A database added with `gdrive://motus-demo/students` or `gdrive://motus-demo/employees` is stored there. The sample Partner College database stays in the browser.
 
 ## Engineering Conventions
 

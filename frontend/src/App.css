@@ -30,6 +30,11 @@
   list-style: none;
 }
 
+.nav-banner {
+  margin: 0;
+  border-radius: 0;
+}
+
 .nav-links a {
   display: block;
   white-space: nowrap;

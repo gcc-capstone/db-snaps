@@ -1,0 +1,55 @@
+{
+  "tables": [
+    {
+      "name": "students",
+      "file": "students.csv",
+      "primaryKey": ["student_id"],
+      "columns": [
+        { "name": "student_id", "type": "integer" },
+        { "name": "first_name", "type": "text" },
+        { "name": "last_name", "type": "text" },
+        { "name": "email", "type": "text" },
+        { "name": "major", "type": "text" },
+        { "name": "minor", "type": "text" },
+        { "name": "class_year", "type": "text" },
+        { "name": "status", "type": "text" },
+        { "name": "gpa", "type": "numeric" },
+        { "name": "credits_earned", "type": "integer" },
+        { "name": "advisor", "type": "text" },
+        { "name": "residency", "type": "text" },
+        { "name": "enrolled_term", "type": "text" }
+      ]
+    },
+    {
+      "name": "faculty",
+      "file": "faculty.csv",
+      "primaryKey": ["faculty_id"],
+      "columns": [
+        { "name": "faculty_id", "type": "integer" },
+        { "name": "first_name", "type": "text" },
+        { "name": "last_name", "type": "text" },
+        { "name": "email", "type": "text" },
+        { "name": "department", "type": "text" },
+        { "name": "rank", "type": "text" },
+        { "name": "tenure_status", "type": "text" },
+        { "name": "employment_type", "type": "text" },
+        { "name": "hire_year", "type": "integer" },
+        { "name": "advisee_count", "type": "integer" },
+        { "name": "office", "type": "text" }
+      ]
+    },
+    {
+      "name": "major_changes",
+      "file": "major_changes.csv",
+      "primaryKey": ["change_id"],
+      "columns": [
+        { "name": "change_id", "type": "integer" },
+        { "name": "student_id", "type": "integer" },
+        { "name": "from_major", "type": "text" },
+        { "name": "to_major", "type": "text" },
+        { "name": "changed_term", "type": "text" },
+        { "name": "changed_year", "type": "integer" }
+      ]
+    }
+  ]
+}

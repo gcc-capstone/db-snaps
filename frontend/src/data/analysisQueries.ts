@@ -22,9 +22,9 @@ export function isBuiltInType(typeId: string): boolean {
   return typeId in typeParams
 }
 
-// The tables queries can see. Every database uses the sample schema until real schemas arrive.
-export function tablesFor(_database: TrackedDatabase): TablePreview[] {
-  return sampleTables
+// The tables queries can see. Stored databases use the schema reported by the snapshot server.
+export function tablesFor(database: TrackedDatabase): TablePreview[] {
+  return database.tables ?? sampleTables
 }
 
 // ---- Safe SQL pieces ----
