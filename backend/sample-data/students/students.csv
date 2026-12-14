@@ -1,0 +1,11 @@
+student_id,first_name,last_name,email,major,minor,class_year,status,gpa,credits_earned,advisor,residency,enrolled_term
+100231,Emma,Johnson,johnsone23@gcc.edu,Computer Science,Mathematics,Senior,Active,3.62,104,Dr. Hutchins,On campus,Fall 2023
+100245,Noah,Miller,millern23@gcc.edu,Business Analytics,,Senior,Active,3.18,98,Dr. Patel,Commuter,Fall 2023
+100302,Olivia,Davis,daviso24@gcc.edu,Nursing,Psychology,Junior,Active,3.85,71,Prof. Lang,On campus,Fall 2024
+100318,Liam,Wilson,wilsonl24@gcc.edu,Mechanical Engineering,,Junior,Active,2.94,66,Dr. Brooks,On campus,Fall 2024
+100327,Ava,Thompson,thompsona24@gcc.edu,Computer Science,Business,Junior,Leave of Absence,3.41,58,Dr. Hutchins,Commuter,Fall 2024
+100411,Elijah,Martinez,martineze25@gcc.edu,Biology,Chemistry,Sophomore,Active,3.27,34,Dr. Kim,On campus,Fall 2025
+100426,Sophia,Anderson,andersons25@gcc.edu,Undeclared,,Sophomore,Active,2.88,30,Prof. Reyes,On campus,Fall 2025
+100439,James,Taylor,taylorj25@gcc.edu,Business Analytics,Economics,Sophomore,Withdrawn,2.15,15,Dr. Patel,Commuter,Fall 2025
+100502,Isabella,Moore,moorei26@gcc.edu,Elementary Education,,Freshman,Active,3.70,16,Prof. Lang,On campus,Fall 2026
+100517,Benjamin,Clark,clarkb26@gcc.edu,Computer Science,,Freshman,Active,,0,Dr. Hutchins,On campus,Fall 2026

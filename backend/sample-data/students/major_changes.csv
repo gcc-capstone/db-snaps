@@ -1,0 +1,11 @@
+change_id,student_id,from_major,to_major,changed_term,changed_year
+5012,100245,Computer Science,Business Analytics,Spring 2024,2024
+5019,100318,Undeclared,Mechanical Engineering,Fall 2024,2024
+5023,100302,Biology,Nursing,Fall 2024,2024
+5031,100327,Undeclared,Computer Science,Spring 2025,2025
+5036,100439,Computer Science,Business Analytics,Spring 2025,2025
+5040,100411,Undeclared,Biology,Fall 2025,2025
+5044,100231,Mathematics,Computer Science,Fall 2025,2025
+5051,100426,Nursing,Undeclared,Spring 2026,2026
+5057,100502,Undeclared,Elementary Education,Fall 2026,2026
+5060,100517,Computer Science,Business Analytics,Fall 2026,2026

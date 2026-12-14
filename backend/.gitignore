@@ -2,3 +2,5 @@
 build/
 .env
 bin/
+node_modules/
+data/

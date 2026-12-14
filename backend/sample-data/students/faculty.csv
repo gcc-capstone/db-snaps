@@ -1,0 +1,11 @@
+faculty_id,first_name,last_name,email,department,rank,tenure_status,employment_type,hire_year,advisee_count,office
+2011,Mark,Hutchins,mhutchins@gcc.edu,Computer Science,Professor,Tenured,Full-time,2004,38,STEM 214
+2017,Priya,Patel,ppatel@gcc.edu,Business,Associate Professor,Tenured,Full-time,2012,41,HAL 108
+2023,Susan,Lang,slang@gcc.edu,Nursing,Assistant Professor,Tenure Track,Full-time,2020,27,HSC 302
+2030,Daniel,Brooks,dbrooks@gcc.edu,Engineering,Professor,Tenured,Full-time,2001,33,STEM 120
+2042,Grace,Kim,gkim@gcc.edu,Biology,Associate Professor,Tenured,Full-time,2014,29,STEM 331
+2055,Luis,Reyes,lreyes@gcc.edu,Academic Advising,Lecturer,Non-tenure Track,Full-time,2018,112,SSC 015
+2061,Rachel,Owens,rowens@gcc.edu,Mathematics,Assistant Professor,Tenure Track,Full-time,2022,14,STEM 205
+2068,Thomas,Greer,tgreer@gcc.edu,History,Professor,Tenured,Full-time,1998,19,HAL 240
+2074,Hannah,Weiss,hweiss@gcc.edu,Computer Science,Adjunct Instructor,Non-tenure Track,Part-time,2024,0,
+2079,Samuel,Ortiz,sortiz@gcc.edu,Psychology,Visiting Professor,Non-tenure Track,Full-time,2025,6,SSC 118

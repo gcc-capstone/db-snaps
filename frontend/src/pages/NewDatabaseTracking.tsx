@@ -4,14 +4,15 @@ import type { DatabaseActions } from '../App'
 import DiscardSetupButton from '../components/DiscardSetupButton'
 import SnapshotTimingFields from '../components/SnapshotTimingFields'
 import TrackingModeOptions from '../components/TrackingModeOptions'
+import { createTrackedDatabase } from '../data/apiClient'
 import {
-  createDatabase,
   trackedTablesFor,
   type NewDatabaseState,
   type SnapshotFrequency,
   type SnapshotRetention,
   type TrackingMode,
 } from '../data/mockData'
+import { sampleTables } from '../data/sampleTables'
 
 // Step 2 of adding a database: pick one of the two simple tracking options, or go to a custom selection.
 function NewDatabaseTracking({ onCreate }: DatabaseActions) {
@@ -21,16 +22,32 @@ function NewDatabaseTracking({ onCreate }: DatabaseActions) {
   const [mode, setMode] = useState<Exclude<TrackingMode, 'custom'>>('all')
   const [frequency, setFrequency] = useState<SnapshotFrequency>(draft?.frequency ?? 'monthly')
   const [retention, setRetention] = useState<SnapshotRetention>(draft?.retention ?? 'forever')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   if (!draft) return <Navigate to="/databases/new" replace />
 
   const customState: NewDatabaseState = { ...draft, frequency, retention }
 
-  const handleCreate = (event: FormEvent) => {
+  const tables = draft.tables ?? sampleTables
+
+  const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
-    const database = createDatabase(draft, { frequency, retention, trackingMode: mode, trackedTables: trackedTablesFor(mode) })
-    onCreate(database)
-    navigate(`/databases/${database.id}`)
+    setSaving(true)
+    setError(null)
+    try {
+      const database = await createTrackedDatabase(draft, {
+        frequency,
+        retention,
+        trackingMode: mode,
+        trackedTables: trackedTablesFor(mode, tables),
+      })
+      onCreate(database)
+      navigate(`/databases/${database.id}`)
+    } catch (caught) {
+      setSaving(false)
+      setError((caught as Error).message)
+    }
   }
 
   return (
@@ -60,7 +77,8 @@ function NewDatabaseTracking({ onCreate }: DatabaseActions) {
         />
 
         <div className="row save-bar">
-          <button type="submit" className="btn btn-primary">Create Database</button>
+          <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Creating…' : 'Create Database'}</button>
+          {error && <p className="message message-error">{error}</p>}
           <DiscardSetupButton databaseName={draft.name} />
         </div>
       </form>

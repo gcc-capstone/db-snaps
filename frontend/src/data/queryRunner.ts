@@ -1,7 +1,7 @@
 // Connects an analysis to snapshot data: builds its SQL, checks it is read-only, runs it, and returns rows.
 // Charts and pages only ever see an AnalysisResult; which engine ran the query is decided in runnerFor().
 
-import { AnalysisSetupError, buildAnalysisSql } from './analysisQueries'
+import { AnalysisSetupError, buildAnalysisSql, tablesFor } from './analysisQueries'
 import { normalizeResult, type AnalysisResult, type Cell } from './analysisResult'
 import type { Analysis, TrackedDatabase } from './mockData'
 import { validateSql } from './sqlTools'
@@ -51,7 +51,7 @@ export async function runAnalysis(
     throw error
   }
 
-  const check = validateSql(sql)
+  const check = validateSql(sql, tablesFor(database))
   if (!check.ok) throw new QueryError(check.error, 'invalid')
 
   return withTimeout(options.timeoutMs ?? defaultTimeoutMs, options.signal, (signal) =>
@@ -95,9 +95,8 @@ export function createMockRunner(database: TrackedDatabase): SnapshotQueryRunner
   }
 }
 
-// REAL (not wired in yet): Bill's SQLite backend, from the add-feature-sqlite branch.
+// Runs the SQL against snapshots stored by the Node server.
 // POST /api/databases/:id/queries with { sql, limit } returns { columns, rows, truncated } or { error }.
-// The backend opens the snapshot store read-only and runs one SELECT/WITH statement.
 export const backendRunner: SnapshotQueryRunner = {
   async run(databaseId, sql, options = {}) {
     const response = await fetch(`/api/databases/${encodeURIComponent(databaseId)}/queries`, {
@@ -118,10 +117,13 @@ export const backendRunner: SnapshotQueryRunner = {
   },
 }
 
-// >>> THE ONE PLACE THAT PICKS A RUNNER. <<<
-// Once Bill's backend is merged, databases stored there (database.backendId on his branch) switch over:
-//   return database.backendId ? backendRunner : createMockRunner(database)
-// (backendRunner expects the backend's database id, so pass database.backendId as the id at that point.)
+// Sample databases stay on the in-browser snapshot database. Stored databases use their SQLite history.
 export function runnerFor(database: TrackedDatabase): SnapshotQueryRunner {
-  return createMockRunner(database)
+  if (!database.backendId) return createMockRunner(database)
+  const backendId = database.backendId
+  return {
+    run(_databaseId, sql, options) {
+      return backendRunner.run(backendId, sql, options)
+    },
+  }
 }

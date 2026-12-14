@@ -2,7 +2,7 @@
 
 import { defaultChart } from './analysisQueries'
 import { formatValue, type ChartConfig, type Unit } from './analysisResult'
-import { allColumns, type TrackedTables } from './sampleTables'
+import { allColumns, sampleTables, type TablePreview, type TrackedTables } from './sampleTables'
 
 export { formatValue }
 
@@ -64,10 +64,16 @@ export type TrackedDatabase = {
   analyses: Analysis[]
   // Only set once a snapshot is taken by hand; otherwise history is generated (see snapshotData.ts).
   snapshots?: Snapshot[]
+  // Set when this database's snapshots are stored by the Node server. Absent for the sample Partner College database.
+  backendId?: string
+  // The source tables. Databases without them use the sample schema.
+  tables?: TablePreview[]
 }
 
 // Details entered on the New Database page, before settings are chosen.
-export type DatabaseDraft = Pick<TrackedDatabase, 'name' | 'engine' | 'host' | 'username'>
+export type DatabaseDraft = Pick<TrackedDatabase, 'name' | 'engine' | 'host' | 'username' | 'tables'> & {
+  connectionString: string
+}
 
 // Sent from the simple Step 2 page to the custom selection page, so timing chosen there carries over.
 export type NewDatabaseState = DatabaseDraft & Partial<Pick<TrackedDatabase, 'frequency' | 'retention'>>
@@ -75,13 +81,8 @@ export type NewDatabaseState = DatabaseDraft & Partial<Pick<TrackedDatabase, 'fr
 export type SnapshotSettings = Pick<TrackedDatabase, 'frequency' | 'retention' | 'trackingMode' | 'trackedTables'>
 
 // What the two simple tracking options start with.
-export function trackedTablesFor(mode: Exclude<TrackingMode, 'custom'>): TrackedTables {
-  return mode === 'all' ? allColumns() : {}
-}
-
-export function createDatabase(draft: DatabaseDraft, settings: SnapshotSettings): TrackedDatabase {
-  const id = `${draft.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now()}`
-  return { ...draft, ...settings, id, snapshotCount: 0, lastSnapshotAt: null, analyses: [] }
+export function trackedTablesFor(mode: Exclude<TrackingMode, 'custom'>, tables: TablePreview[] = sampleTables): TrackedTables {
+  return mode === 'all' ? allColumns(tables) : {}
 }
 
 export type AnalysisType = {

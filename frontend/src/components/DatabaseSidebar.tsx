@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
-import { formatDate, frequencyLabels, type TrackedDatabase } from '../data/mockData'
+import { listSnapshots, takeSnapshot as takeStoredSnapshot } from '../data/apiClient'
 import { uploadTestSnapshot, type DriveUploadResult } from '../data/driveApi'
+import { formatDate, frequencyLabels, type TrackedDatabase } from '../data/mockData'
 import { createManualSnapshot, getSnapshots } from '../data/snapshotData'
 
 type NavItem = { to: string; label: string; icon: ReactNode; active: boolean }
@@ -43,7 +44,7 @@ const icons = {
 }
 
 // Persistent left navigation for everything inside one database.
-// The Add Snapshot button uploads a test file to Google Drive, then adds a mock snapshot to the history.
+// Stored databases take a SQLite snapshot. The sample database uploads a test file to Drive and adds a mock snapshot.
 function DatabaseSidebar({
   database,
   onUpdate,
@@ -54,6 +55,7 @@ function DatabaseSidebar({
   const [taking, setTaking] = useState(false)
   const [lastTaken, setLastTaken] = useState<number | null>(null)
   const [driveUpload, setDriveUpload] = useState<DriveUploadResult | null>(null)
+  const [failure, setFailure] = useState<string | null>(null)
   // The confirmation clears itself a few seconds after the snapshot completes,
   // leaving enough time to click the Drive link.
   useEffect(() => {
@@ -92,6 +94,27 @@ function DatabaseSidebar({
   const takeSnapshot = async () => {
     setTaking(true)
     setLastTaken(null)
+    setFailure(null)
+    if (database.backendId) {
+      try {
+        const snapshot = await takeStoredSnapshot(database.backendId)
+        const snapshots = await listSnapshots(database.backendId)
+        const latest = snapshots.find((item) => item.status === 'complete')
+        onUpdate({
+          ...database,
+          snapshots,
+          snapshotCount: snapshots.length,
+          lastSnapshotAt: latest?.takenAt ?? null,
+        })
+        if (snapshot.status === 'complete') setLastTaken(snapshot.number)
+        else setFailure(snapshot.error ?? `Snapshot #${snapshot.number} failed.`)
+      } catch (error) {
+        setFailure((error as Error).message)
+      } finally {
+        setTaking(false)
+      }
+      return
+    }
     // The Drive upload is real; the snapshot added to the history is still mock data.
     const upload = await uploadTestSnapshot()
     const snapshot = createManualSnapshot(database)
@@ -179,6 +202,11 @@ function DatabaseSidebar({
               </>
             )}
             {driveUpload && !driveUpload.ok && <> Not saved to Drive: {driveUpload.error}.</>}
+          </p>
+        )}
+        {failure !== null && (
+          <p className="sidebar-status message message-error" role="alert">
+            {failure}
           </p>
         )}
       </nav>

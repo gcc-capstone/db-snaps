@@ -5,9 +5,11 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   plugins: [react()],
   server: {
-    // In development, forward API calls to the Javalin backend so the browser sees one origin.
+    // One origin in development. Drive and OAuth stay on the Java server; snapshot storage is the Node server.
     proxy: {
-      '/api': 'http://localhost:7070',
+      '/oauth2': 'http://localhost:7070',
+      '/api/drive': 'http://localhost:7070',
+      '/api': 'http://localhost:8080',
     },
   },
 })
