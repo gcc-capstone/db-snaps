@@ -1749,3 +1749,134 @@ select:focus-visible,
   outline: 3px solid var(--color-amber);
   outline-offset: 2px;
 }
+
+/* Floating demo guide on /demo. Drag the title to move it and an edge to resize it. */
+.demo-box {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid var(--color-amber);
+  border-radius: var(--radius);
+  background: var(--color-navy);
+  color: var(--color-mist);
+  box-shadow: 0 16px 40px rgb(11 37 69 / 35%);
+}
+
+.demo-box-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  cursor: grab;
+  background: var(--color-amber);
+  color: var(--color-navy);
+  user-select: none;
+}
+
+.demo-box-title span {
+  font-size: 0.8rem;
+}
+
+.demo-box-body {
+  flex: 1;
+  overflow: auto;
+  padding: var(--space-3);
+}
+
+.demo-steps {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.2rem;
+}
+
+.demo-steps li + li {
+  margin-top: var(--space-2);
+}
+
+.demo-box code {
+  color: var(--color-white);
+}
+
+.demo-jump {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.demo-jump-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.demo-jump-row .field {
+  flex: 1;
+}
+
+.demo-box .field-label,
+.demo-box a {
+  color: var(--color-amber);
+}
+
+.demo-box .message {
+  color: var(--color-ink);
+}
+
+.demo-box select,
+.demo-box input {
+  width: 100%;
+}
+
+.demo-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.demo-links a {
+  color: var(--color-amber);
+}
+
+.demo-box-edge {
+  position: absolute;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.demo-box-edge-n,
+.demo-box-edge-s {
+  left: 10px;
+  right: 10px;
+  height: 8px;
+  cursor: ns-resize;
+}
+
+.demo-box-edge-n { top: 0; }
+.demo-box-edge-s { bottom: 0; }
+
+.demo-box-edge-e,
+.demo-box-edge-w {
+  top: 10px;
+  bottom: 10px;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.demo-box-edge-e { right: 0; }
+.demo-box-edge-w { left: 0; }
+
+.demo-box-edge-ne,
+.demo-box-edge-nw,
+.demo-box-edge-se,
+.demo-box-edge-sw {
+  width: 12px;
+  height: 12px;
+}
+
+.demo-box-edge-ne { top: 0; right: 0; cursor: nesw-resize; }
+.demo-box-edge-nw { top: 0; left: 0; cursor: nwse-resize; }
+.demo-box-edge-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.demo-box-edge-sw { left: 0; bottom: 0; cursor: nesw-resize; }
