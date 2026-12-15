@@ -20,7 +20,12 @@ type Status =
 
 // Minimal WebGPU typing, so the page does not need the full @webgpu/types package.
 type GpuNavigator = Navigator & {
-  gpu?: { requestAdapter: () => Promise<{ features: Set<string> } | null> }
+  gpu?: {
+    requestAdapter: (options?: { powerPreference?: 'high-performance' | 'low-power' }) => Promise<{
+      features: Set<string>
+      info?: { vendor: string; architecture: string; description: string }
+    } | null>
+  }
 }
 
 function SqlAi() {
@@ -31,6 +36,9 @@ function SqlAi() {
   const [draft, setDraft] = useState('')
   const [messages, setMessages] = useState<Message[]>([])
   const [generating, setGenerating] = useState(false)
+  const [gpuName, setGpuName] = useState('')
+  // Speed of the last reply, from WebLLM's own counters.
+  const [stats, setStats] = useState('')
 
   const loadModel = async () => {
     const gpu = (navigator as GpuNavigator).gpu
@@ -40,8 +48,11 @@ function SqlAi() {
     }
     setStatus({ kind: 'loading', text: 'Checking GPU…', progress: 0 })
     try {
-      const adapter = await gpu.requestAdapter()
+      // Same preference WebLLM uses, so this checks the GPU the model will actually run on.
+      const adapter = await gpu.requestAdapter({ powerPreference: 'high-performance' })
       if (!adapter) throw new Error('No compatible GPU was found.')
+      const info = adapter.info
+      setGpuName(info ? [info.vendor, info.architecture, info.description].filter(Boolean).join(' ') : '')
       const model = adapter.features.has('shader-f16') ? MODEL_F16 : MODEL_F32
       setModelId(model)
       engineRef.current = await CreateMLCEngine(model, {
@@ -74,6 +85,7 @@ function SqlAi() {
         reply += chunk.choices[0]?.delta.content ?? ''
         setMessages((current) => current.map((m) => (m.id === id ? { ...m, text: reply } : m)))
       }
+      setStats(await engine.runtimeStatsText())
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       setMessages((current) => current.map((m) => (m.id === id ? { ...m, text: `Error: ${message}` } : m)))
@@ -110,7 +122,11 @@ function SqlAi() {
           <button type="button" className="btn btn-secondary" onClick={loadModel}>Try again</button>
         </>
       )}
-      {status.kind === 'ready' && <p className="message message-success">Model loaded: {modelId}</p>}
+      {status.kind === 'ready' && (
+        <p className="message message-success">
+          Model loaded: {modelId}{gpuName && ` on ${gpuName}`}
+        </p>
+      )}
 
       {messages.length > 0 && (
         <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation">
@@ -121,6 +137,8 @@ function SqlAi() {
           ))}
         </div>
       )}
+
+      {stats && <p className="muted">{stats}</p>}
 
       <form className="chat-input" onSubmit={send}>
         <label htmlFor="ai-chat-input" className="visually-hidden">Message to the model</label>
