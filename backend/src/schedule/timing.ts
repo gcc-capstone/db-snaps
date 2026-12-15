@@ -1,4 +1,6 @@
-// How often a database is snapshotted, and how long each snapshot is kept.
+/*
+Turns a snapshot schedule into the next due time, and a retention choice into the date when old snapshots should be deleted. It also defines the day, week, month, and year units used when fast-forwarding.
+*/
 
 export const snapshotFrequencies = ['daily', 'weekly', 'monthly', 'yearly'] as const
 export type SnapshotFrequency = (typeof snapshotFrequencies)[number]

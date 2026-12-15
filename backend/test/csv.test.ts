@@ -1,3 +1,7 @@
+/*
+Checks that the CSV parser keeps quoted commas, escaped quotes, blank fields, and either kind of line ending, and that a quote left open is rejected.
+*/
+
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseCsv } from '../src/sources/csv.ts'

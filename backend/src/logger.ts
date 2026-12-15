@@ -1,3 +1,7 @@
+/*
+Writes one JSON log line per event. LOG_LEVEL sets the least serious message that is still printed, and the default is info.
+*/
+
 type Level = 'debug' | 'info' | 'warn' | 'error'
 
 const order: Level[] = ['debug', 'info', 'warn', 'error']

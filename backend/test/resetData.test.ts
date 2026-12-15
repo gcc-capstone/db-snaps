@@ -1,3 +1,7 @@
+/*
+Checks that a reset deletes the catalog and snapshot files but nothing else, and that an app started afterward has no databases.
+*/
+
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

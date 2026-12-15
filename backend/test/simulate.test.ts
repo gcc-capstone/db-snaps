@@ -1,3 +1,7 @@
+/*
+Checks fast-forward: scheduled snapshots are taken as the demo clock moves, one jump stops at 1,000 snapshots, and a reset removes the simulated ones.
+*/
+
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'

@@ -1,3 +1,7 @@
+/*
+Reads one sample-data folder as a database: manifest.json names the tables, and each CSV file is one table. It checks the column types and primary key, then returns every row for a snapshot to copy.
+*/
+
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isIdentifier, reservedTablePrefixes, snapshotColumns } from '../identifiers.ts'

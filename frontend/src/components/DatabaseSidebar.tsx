@@ -1,3 +1,7 @@
+/*
+The menu on the left of one database. Add Snapshot stores a real SQLite snapshot when the database lives on the Node server, and still uploads a Drive test file for the sample Partner College database.
+*/
+
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router'
 import { listSnapshots, takeSnapshot as takeStoredSnapshot } from '../data/apiClient'

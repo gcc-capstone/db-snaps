@@ -1,3 +1,7 @@
+/*
+Checks that a snapshot copies the tracked columns into history, keeps every snapshot so rows can be compared, and records a failure without keeping that attempt's rows.
+*/
+
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

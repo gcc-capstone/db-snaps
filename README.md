@@ -1,3 +1,7 @@
+<!--
+The project overview. It points to the React app, the Java Drive server, and the Node server that stores snapshot history in SQLite.
+-->
+
 # db-snaps
 
 This repository contains the shared team capstone project for db-snaps, a full-stack application that will be developed and operated throughout the senior capstone.

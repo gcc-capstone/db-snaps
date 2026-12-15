@@ -1,3 +1,7 @@
+/*
+Checks that expired snapshots are deleted together with their copied rows. It also checks that the scheduler takes a snapshot when one is due and skips a database that is not due yet.
+*/
+
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
 import path from 'node:path'

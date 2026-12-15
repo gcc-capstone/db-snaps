@@ -1,8 +1,9 @@
+/*
+Accepts a connection string shaped like gdrive://motus-demo/<folder> and turns it into a local folder name. This is the stand-in for Google Drive: that folder is read from sample-data as if it were a Drive folder.
+*/
+
 import { isValidFolderName } from './createSource.ts'
 import type { SourceConfig } from './types.ts'
-
-// Stand-in for Google Drive until the real integration exists: gdrive://motus-demo/<folder>
-// reads the local folder <folder> inside the sources directory, as if it were a Drive folder.
 export const mockDriveAccount = 'motus-demo'
 
 export class ConnectionStringError extends Error {}

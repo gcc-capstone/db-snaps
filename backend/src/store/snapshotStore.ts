@@ -1,11 +1,10 @@
+/*
+One SQLite file per connected database. It records each snapshot, keeps every copied row in a history table, and exposes a view with the original table name plus snapshot_id, snapshot_number, snapshot_taken_at, and snapshot_year. Queries read that view, not the CSV source.
+*/
+
 import { DatabaseSync } from 'node:sqlite'
 import { quoteIdentifier as q } from '../identifiers.ts'
 import type { ColumnType, Row, TableSchema } from '../sources/types.ts'
-
-// One SQLite file per tracked database. It holds:
-//   motus_snapshots, motus_snapshot_tables  snapshot metadata
-//   motus_history_<table>                   every tracked row of every snapshot, keyed by (snapshot_id, primary key)
-//   <table>                                 a view over the history with snapshot columns added; this is what queries use
 
 export type SnapshotTrigger = 'scheduled' | 'manual'
 export type SnapshotStatus = 'running' | 'complete' | 'failed'

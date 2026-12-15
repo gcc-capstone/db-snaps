@@ -1,6 +1,6 @@
-// Turns an analysis's setup into the SQL that computes it.
-// Built-in types are parameterized queries; Custom SQL runs as written.
-// Every built-in query returns one row per snapshot year, ordered by year.
+/*
+Builds the SQL for a built-in analysis, such as a record count or a category share, and the default chart for that result. Built-in queries return one point per year from the latest snapshot in that year, using a stored database's real tables or the sample schema for Partner College.
+*/
 
 import type { ChartConfig } from './analysisResult'
 import type { Analysis, AnalysisParams, TrackedDatabase } from './mockData'

@@ -1,3 +1,7 @@
+/*
+Deletes the catalog database and the folder of per-database snapshot files, so the next start has no saved databases. It leaves any other files in the data directory alone.
+*/
+
 import { existsSync, rmSync } from 'node:fs'
 import path from 'node:path'
 

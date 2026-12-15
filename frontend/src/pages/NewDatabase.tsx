@@ -1,3 +1,7 @@
+/*
+The first step of adding a database: its name, connection string, and a connection test. A gdrive://motus-demo/<folder> string is checked by the snapshot server, which also returns that folder's tables.
+*/
+
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { testConnection } from '../data/apiClient'

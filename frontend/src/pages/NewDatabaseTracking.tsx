@@ -1,3 +1,7 @@
+/*
+The second step of adding a database: track everything or only what analyses need, plus how often to snapshot and how long to keep the copies. Submitting creates the database on the Node server and takes the first snapshot.
+*/
+
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import type { DatabaseActions } from '../App'

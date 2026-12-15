@@ -1,3 +1,7 @@
+/*
+Checks the schedule math: the next due time, adding days and months in UTC, and the cutoff date for each retention choice.
+*/
+
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { addDuration, isSnapshotDue, nextDueAt, retentionCutoff } from '../src/schedule/timing.ts'

@@ -1,3 +1,7 @@
+/*
+Starts the Node snapshot server on port 8080 and turns on the scheduler. Passing --fresh, which npm run demo does, deletes saved databases and snapshots before startup.
+*/
+
 import path from 'node:path'
 import { createApp } from './app.ts'
 import { log } from './logger.ts'

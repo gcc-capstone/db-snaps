@@ -1,3 +1,7 @@
+/*
+The page for creating an analysis, either from a built-in type or from SQL, and previewing its chart. For a stored database the preview runs on the SQLite snapshots, and columns a new on-demand query needs are saved back to the server.
+*/
+
 import { lazy, Suspense, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import type { DatabaseActions } from '../App'

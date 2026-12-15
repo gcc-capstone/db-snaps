@@ -1,3 +1,7 @@
+/*
+Styles for the Motus screens: navigation, forms, charts, tables, and snapshot lists. The class names are shared by the existing pages.
+*/
+
 /* Navigation */
 .nav {
   display: flex;

@@ -1,3 +1,7 @@
+/*
+The top-level page router. It keeps the list of databases in memory, loads the ones stored in SQLite when the app opens, and leaves the sample Partner College database as local sample data.
+*/
+
 import { useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router'
 import './App.css'

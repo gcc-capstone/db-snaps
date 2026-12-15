@@ -1,3 +1,7 @@
+/*
+Moves a stored database's demo clock forward and takes the scheduled snapshots that would have happened in between. One jump stops after 1,000 snapshots, and the copied rows drift a little at each step so later charts can show change.
+*/
+
 import { takeSnapshot } from '../snapshots/takeSnapshot.ts'
 import { EvolvingSource } from '../sources/evolvingSource.ts'
 import type { DataSource } from '../sources/types.ts'

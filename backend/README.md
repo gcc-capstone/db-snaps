@@ -1,3 +1,7 @@
+<!--
+How to run the Node snapshot server: install, start on port 8080, reset with npm run demo, and where the SQLite files are written.
+-->
+
 # Motus backend
 
 A Node + TypeScript HTTP API that reads raw tables from a data source, stores each snapshot in SQLite, and runs read-only SQL against the stored history.

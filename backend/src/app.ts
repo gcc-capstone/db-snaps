@@ -1,3 +1,7 @@
+/*
+This file is the HTTP API for snapshot storage. It connects a demo Drive folder, saves database settings, takes and lists snapshots, fast-forwards the demo clock, and runs a read-only query against the stored history.
+*/
+
 import { existsSync, mkdirSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { performance } from 'node:perf_hooks'

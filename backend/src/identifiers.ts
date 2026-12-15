@@ -1,4 +1,6 @@
-// Table and column names come from user data, so they are restricted to plain identifiers and always quoted in SQL.
+/*
+Table and column names come from the source data, so this file only allows plain identifiers and quotes them before they are used in SQL. It also reserves Motus's own table names and the snapshot columns, so a source table cannot collide with them.
+*/
 
 const identifierPattern = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/
 

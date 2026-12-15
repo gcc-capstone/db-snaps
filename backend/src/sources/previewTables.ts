@@ -1,3 +1,7 @@
+/*
+Reads a source and returns each table's columns plus its first rows. The setup pages use that preview so a person can see what connecting the database would track.
+*/
+
 import type { DataSource, Row, TableSchema } from './types.ts'
 
 export type TablePreview = TableSchema & {

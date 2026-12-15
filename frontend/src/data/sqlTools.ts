@@ -1,4 +1,6 @@
-// Dummy SQL helpers for the prototype. Nothing here talks to a real database or AI.
+/*
+Checks in the browser that a query is a single read-only statement, and guesses which columns it uses. The assistant replies here are still prepared text, not a live model. A stored database's query is then run by the snapshot server.
+*/
 
 import { sampleTables, type TablePreview, type TrackedTables } from './sampleTables'
 

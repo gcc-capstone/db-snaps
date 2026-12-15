@@ -1,3 +1,7 @@
+/*
+Runs one read-only SELECT or WITH statement against a database's snapshot file. It returns the column names and rows, and says when the result was cut off at the row limit.
+*/
+
 import { DatabaseSync, type SQLOutputValue } from 'node:sqlite'
 
 export type QueryResult = {

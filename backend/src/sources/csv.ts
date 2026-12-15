@@ -1,4 +1,6 @@
-// RFC 4180 CSV: comma separated, double-quoted fields, "" for a literal quote, LF or CRLF line endings.
+/*
+Parses CSV text into rows of fields, including quoted commas, escaped quotes, and Windows or Unix line endings. The folder reader uses this to turn each table file into values.
+*/
 export function parseCsv(text: string): string[][] {
   const rows: string[][] = []
   let row: string[] = []

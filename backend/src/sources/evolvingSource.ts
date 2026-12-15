@@ -1,7 +1,8 @@
-import type { CellValue, DataSource, Row, TableSchema } from './types.ts'
+/*
+Wraps a real data source and applies the same small changes again at each demo generation. Generation 0 is the original CSV data, and each later snapshot during a fast-forward drifts a little further.
+*/
 
-// Wraps a real source and applies deterministic, cumulative demo changes for time simulation.
-// generation 0 is the unmodified source; each higher generation drifts the data further.
+import type { CellValue, DataSource, Row, TableSchema } from './types.ts'
 export class EvolvingSource implements DataSource {
   readonly #inner: DataSource
   readonly #generation: number

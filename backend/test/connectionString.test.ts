@@ -1,3 +1,7 @@
+/*
+Checks that only a gdrive://motus-demo/<folder> connection string is accepted, and that other accounts, shapes, and folder names are rejected.
+*/
+
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { parseConnectionString } from '../src/sources/connectionString.ts'

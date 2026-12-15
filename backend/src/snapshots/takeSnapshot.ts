@@ -1,3 +1,7 @@
+/*
+Copies the current source rows into one new snapshot. It keeps the tracked columns plus each primary key, and if the copy fails it records the error on the snapshot instead of discarding the attempt.
+*/
+
 import { performance } from 'node:perf_hooks'
 import type { TrackedTables } from '../store/catalog.ts'
 import type { Snapshot, SnapshotStore, SnapshotTrigger, TableData } from '../store/snapshotStore.ts'

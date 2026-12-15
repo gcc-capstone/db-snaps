@@ -1,3 +1,7 @@
+/*
+Checks reading one page of rows from a single snapshot, and deleting a snapshot so its rows disappear from later queries.
+*/
+
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'

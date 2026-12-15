@@ -1,3 +1,7 @@
+/*
+Checks every stored database about once a minute while the server is running. It deletes expired snapshots, then takes one new snapshot when that database's schedule says one is due.
+*/
+
 import { existsSync } from 'node:fs'
 import { log } from '../logger.ts'
 import type { Catalog } from '../store/catalog.ts'

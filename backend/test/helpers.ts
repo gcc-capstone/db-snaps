@@ -1,3 +1,7 @@
+/*
+Shared pieces for the backend tests: a temporary directory for each test, and a small inventory dataset that is separate from the student and employee sample data.
+*/
+
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

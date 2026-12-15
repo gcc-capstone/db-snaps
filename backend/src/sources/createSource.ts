@@ -1,3 +1,7 @@
+/*
+Builds the reader for a local folder source and rejects folder names that could point outside the sample-data directory. Callers pass a folder name, never a full path.
+*/
+
 import path from 'node:path'
 import { LocalFolderSource } from './localFolderSource.ts'
 import type { DataSource, SourceConfig } from './types.ts'

@@ -1,3 +1,7 @@
+/*
+The page for choosing tracked tables and columns, how often to snapshot, and how long to keep them. Saving a stored database sends those choices to the Node server.
+*/
+
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import type { DatabaseActions } from '../App'

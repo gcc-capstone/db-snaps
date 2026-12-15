@@ -1,3 +1,7 @@
+/*
+Stores the list of connected databases in motus.db. Each record keeps the name, source folder, tracked columns, how often to snapshot, how long to keep snapshots, and the demo clock.
+*/
+
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import {

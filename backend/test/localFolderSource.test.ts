@@ -1,3 +1,7 @@
+/*
+Checks that a sample-data folder is read into typed tables, including its primary key, and that a missing column or an invalid manifest is rejected.
+*/
+
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LocalFolderSource } from '../src/sources/localFolderSource.ts'

@@ -1,3 +1,7 @@
+/*
+Checks that a query returns column names and rows, stops at the row limit, and rejects anything other than one read-only SELECT or WITH statement.
+*/
+
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'

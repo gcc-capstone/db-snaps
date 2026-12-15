@@ -1,5 +1,6 @@
-// What every data source (local folder now, Google Drive later) must provide.
-// Nothing outside src/sources should know where the raw tables come from.
+/*
+Describes what every data source must provide: column types, table shape, and ways to list tables and read every row. The rest of the server uses this shape, so a future Drive reader can replace the CSV reader without changing storage.
+*/
 
 export const columnTypes = ['integer', 'real', 'numeric', 'text', 'boolean', 'date', 'datetime'] as const
 

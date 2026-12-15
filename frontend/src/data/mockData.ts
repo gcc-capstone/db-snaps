@@ -1,4 +1,6 @@
-// Mock data for the dummy UI. Nothing here talks to a real database or API.
+/*
+Shared types for a database, its snapshots, and its analyses, plus the sample Partner College database. A database stored on the server adds a backendId and its real tables; the sample database stays in memory.
+*/
 
 import { defaultChart } from './analysisQueries'
 import { formatValue, type ChartConfig, type Unit } from './analysisResult'

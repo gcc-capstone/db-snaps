@@ -1,3 +1,4 @@
+# Ignores Java build output, Node modules, secret env files, and the data folder where SQLite writes the catalog and snapshot files.
 .gradle/
 build/
 .env

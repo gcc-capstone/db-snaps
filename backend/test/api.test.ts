@@ -1,3 +1,7 @@
+/*
+Checks the snapshot HTTP API: creating a database takes a first snapshot, settings can be changed, a connection can be tested, and bad input is rejected.
+*/
+
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'

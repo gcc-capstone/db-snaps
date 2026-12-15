@@ -1,5 +1,6 @@
-// Calls the Node snapshot API (proxied at /api). Databases created from the Add Database form are stored there.
-// The sample Partner College database has no backendId and stays on the in-browser mock data.
+/*
+The browser's calls to the Node snapshot server. It tests a connection, creates a database, saves what is tracked, and lists and takes snapshots. The sample Partner College database is not sent here.
+*/
 
 import type { SnapshotFrequency, SnapshotRetention, TrackingMode, TrackedDatabase } from './mockData'
 import { allColumns, type TablePreview, type TrackedTables } from './sampleTables'

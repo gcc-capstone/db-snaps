@@ -1,5 +1,6 @@
-// Connects an analysis to snapshot data: builds its SQL, checks it is read-only, runs it, and returns rows.
-// Charts and pages only ever see an AnalysisResult; which engine ran the query is decided in runnerFor().
+/*
+Runs an analysis and returns the rows a chart draws. Partner College uses an in-browser sample database. A stored database sends the SQL to the Node server, which reads that database's SQLite snapshot history.
+*/
 
 import { AnalysisSetupError, buildAnalysisSql, tablesFor } from './analysisQueries'
 import { normalizeResult, type AnalysisResult, type Cell } from './analysisResult'
