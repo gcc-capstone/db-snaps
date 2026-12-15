@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CreateMLCEngine, type MLCEngine } from '@mlc-ai/web-llm'
 
 // Standalone test page for the in-browser LLM (WebLLM). Not wired into the rest of the app yet.
@@ -39,6 +39,19 @@ function SqlAi() {
   const [gpuName, setGpuName] = useState('')
   // Speed of the last reply, from WebLLM's own counters.
   const [stats, setStats] = useState('')
+  const logRef = useRef<HTMLDivElement>(null)
+  // Follow new text down, unless the user has scrolled up to read something.
+  const stickToBottom = useRef(true)
+
+  useEffect(() => {
+    const log = logRef.current
+    if (log && stickToBottom.current) log.scrollTop = log.scrollHeight
+  }, [messages])
+
+  const handleLogScroll = () => {
+    const log = logRef.current
+    if (log) stickToBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 40
+  }
 
   const loadModel = async () => {
     const gpu = (navigator as GpuNavigator).gpu
@@ -74,6 +87,7 @@ function SqlAi() {
     const id = nextId.current++
     setMessages([...history, { id, role: 'assistant', text: '' }])
     setDraft('')
+    stickToBottom.current = true
     setGenerating(true)
     try {
       const stream = await engine.chat.completions.create({
@@ -129,7 +143,7 @@ function SqlAi() {
       )}
 
       {messages.length > 0 && (
-        <div className="chat-log" role="log" aria-live="polite" aria-label="Conversation">
+        <div className="chat-log" ref={logRef} onScroll={handleLogScroll} role="log" aria-live="polite" aria-label="Conversation">
           {messages.map((message) => (
             <div key={message.id} className={`chat-msg chat-msg-${message.role}`}>
               <p style={{ whiteSpace: 'pre-wrap' }}>{message.text || '…'}</p>
