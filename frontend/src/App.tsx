@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { BrowserRouter, Link, NavLink, Route, Routes } from 'react-router'
 import './App.css'
 import { loadBackendDatabases } from './data/apiClient'
@@ -16,6 +16,9 @@ import NewDatabaseTracking from './pages/NewDatabaseTracking'
 import NotFound from './pages/NotFound'
 import Snapshots from './pages/Snapshots'
 import StyleReference from './pages/StyleReference'
+
+// Lazy so the large WebLLM library only downloads when the test page is opened.
+const SqlAi = lazy(() => import('./pages/SqlAi'))
 
 export type DatabaseActions = {
   databases: TrackedDatabase[]
@@ -79,6 +82,7 @@ function App() {
         <nav>
           <ul className="nav-links">
             <li><NavLink to="/" end>Home</NavLink></li>
+            <li><NavLink to="/sql-ai">SQL AI</NavLink></li>
           </ul>
         </nav>
       </header>
@@ -102,6 +106,7 @@ function App() {
         </Route>
         <Route path="/demo" element={<Demo databases={databases} onUpdate={actions.onUpdate} />} />
         <Route path="/style" element={<StyleReference />} />
+        <Route path="/sql-ai" element={<Suspense fallback={<main className="page"><p className="muted">Loading…</p></main>}><SqlAi /></Suspense>} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </BrowserRouter>
