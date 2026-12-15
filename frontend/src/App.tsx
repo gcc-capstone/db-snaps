@@ -81,6 +81,7 @@ function App() {
         <nav>
           <ul className="nav-links">
             <li><NavLink to="/" end>Home</NavLink></li>
+            <li><NavLink to="/sql-ai">SQL AI</NavLink></li>
           </ul>
         </nav>
       </header>
