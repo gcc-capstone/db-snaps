@@ -9,6 +9,7 @@ import AnalysisDetail from './pages/AnalysisDetail'
 import DatabaseLayout from './components/DatabaseLayout'
 import DatabaseDashboard from './pages/DatabaseDashboard'
 import DatabaseSettings from './pages/DatabaseSettings'
+import Demo from './pages/Demo'
 import Home from './pages/Home'
 import NewDatabase from './pages/NewDatabase'
 import NewDatabaseTracking from './pages/NewDatabaseTracking'
@@ -99,6 +100,7 @@ function App() {
           <Route path="analyses/:analysisId" element={<AnalysisDetail databases={databases} onUpdate={actions.onUpdate} />} />
           <Route path="snapshots" element={<Snapshots databases={databases} />} />
         </Route>
+        <Route path="/demo" element={<Demo databases={databases} onUpdate={actions.onUpdate} />} />
         <Route path="/style" element={<StyleReference />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

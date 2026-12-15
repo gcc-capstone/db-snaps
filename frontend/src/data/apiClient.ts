@@ -151,3 +151,20 @@ export async function takeSnapshot(backendId: string): Promise<Snapshot> {
 export async function listSnapshots(backendId: string): Promise<Snapshot[]> {
   return (await request<BackendSnapshot[]>('GET', `/databases/${backendId}/snapshots`)).map(toSnapshot)
 }
+
+export const fastForwardUnits = ['days', 'weeks', 'months', 'years'] as const
+export type FastForwardUnit = (typeof fastForwardUnits)[number]
+
+export type FastForwardResult = {
+  amount: number
+  unit: FastForwardUnit
+  created: number
+  limited: boolean
+  failure: string | null
+  simulatedNow: string
+}
+
+// Moves a stored database's clock forward and takes the scheduled snapshots that fall in between.
+export function fastForward(backendId: string, amount: number, unit: FastForwardUnit): Promise<FastForwardResult> {
+  return request<FastForwardResult>('POST', `/databases/${backendId}/simulate`, { amount, unit })
+}
